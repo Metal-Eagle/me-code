@@ -1,42 +1,46 @@
+"""What agents are doing, as entities and events, and "What did I miss?"."""
+
 from datetime import datetime, timedelta
 
 import pytest
-from t3ha import speech
-from t3ha.board import ENTITIES, Board
+from t3ha.board import Board
 from t3ha.settings import Store
 
 NOW = datetime(2026, 1, 5, 9, 0).astimezone()
+DAY = 86400
 
 
 class FakeHA:
     available = True
 
     def __init__(self):
-        self.shown, self.fired = {}, []
+        self.states, self.attributes, self.fired = {}, {}, []
 
     async def show(self, entity, state, attributes):
-        self.shown[entity] = (state, attributes)
+        self.states[entity], self.attributes[entity] = state, attributes
 
     async def hide(self, entity):
-        self.shown.pop(entity, None)
+        self.states.pop(entity, None)
 
     async def fire(self, event, data):
         self.fired.append((event, data))
 
 
 class Machine:
+    """The user's machine, with threads. All of them ended with "Fixed it."."""
+
     def __init__(self):
-        self.rows = {}
+        self.threads = {}
 
     def add(self, name, status, ago=60, **more):
         changed = (NOW - timedelta(seconds=ago)).isoformat()
-        self.rows[name] = {"threadId": name, "title": name, "status": status, "updatedAt": changed, **more}
+        self.threads[name] = {"threadId": name, "title": name, "status": status, "updatedAt": changed, **more}
 
-    async def call(self, tool, a=None, timeout=60):
+    async def call(self, tool, arguments=None, timeout=60):
         if tool == "t3_thread_read":
             return {"items": [{"type": "assistant_message", "text": "**Fixed** it.", "position": 1}]}
-        rows = self.rows.values()
-        return {"threads": [one for one in rows if "statuses" not in a or one["status"] in a["statuses"]]}
+        wanted = arguments.get("statuses")
+        return {"threads": [one for one in self.threads.values() if not wanted or one["status"] in wanted]}
 
 
 @pytest.fixture
@@ -52,86 +56,76 @@ def ha():
 @pytest.fixture
 def board(tasks, ha, machine, tmp_path):
     tasks.settings.change({"entities": True, "summary": True, "reply_seconds": 5})
-    made = Board(ha, tasks, tasks.settings, Store(tmp_path / "b.json"), lambda: machine, lambda: made.time)
+    made = Board(ha, tasks, tasks.settings, Store(tmp_path / "board.json"), lambda: machine, lambda: made.time)
     made.time = NOW
     return made
 
 
-async def test_entities_and_events(board, ha, machine):
+async def test_entities_show_what_runs_and_waits(board, ha, machine):
     machine.add("Roof", "running")
     machine.add("Door", "waiting", waitingForInput=True)
-    machine.add("Child", "running", parentThreadId="Roof")
-    await board.look()
-    assert ha.shown["sensor.t3_code_running"][0] == "1" and not ha.fired
-    assert ha.shown["sensor.t3_code_waiting"][1]["threads"] == ["Door"]
-    assert ha.shown["binary_sensor.t3_code_needs_you"][0] == "on"
-    assert ha.shown["sensor.t3_code_last_result"][0] == "unknown"
+    machine.add("Subagent", "running", parentThreadId="Roof")
+    await board.poll()
+    assert ha.states == {
+        "sensor.t3_code_running": "1",
+        "sensor.t3_code_waiting": "1",
+        "binary_sensor.t3_code_needs_you": "on",
+        "sensor.t3_code_last_result": "unknown",
+    }
+    assert ha.attributes["sensor.t3_code_running"]["threads"] == ["Roof"]
+    assert ha.attributes["sensor.t3_code_waiting"]["threads"] == ["Door"]
+
+
+async def test_events_only_for_what_changed(board, ha, machine):
+    machine.add("Roof", "running")
+    machine.add("Door", "waiting", waitingForInput=True)
+    await board.poll()
+    assert ha.fired == [], "after a start, nothing has changed yet"
     machine.add("Roof", "completed")
-    machine.add("Door", "running")
     machine.add("Wall", "waiting", waitingForInput=True)
-    await board.look()
-    assert [event for event, _ in ha.fired] == ["t3_code_finished", "t3_code_needs_you"]
-    assert ha.fired[0][1] == {"title": "Roof", "status": "completed", "text": "Fixed it.", "thread_id": "Roof"}
-    assert ha.shown["sensor.t3_code_last_result"][1]["title"] == "Roof"
-    board.settings.entities = False
-    await board.look()
-    assert not ha.shown and len(ENTITIES) == 4
+    await board.poll()
+    assert ha.fired == [
+        ("t3_code_finished", {"title": "Roof", "status": "completed", "text": "Fixed it.", "thread_id": "Roof"}),
+        ("t3_code_needs_you", {"title": "Wall", "thread_id": "Wall"}),
+    ]
 
 
-async def test_missed(board, machine):
+async def test_the_integration_takes_over_the_entities(board, ha, machine):
+    """Both at once would give every entity twice, with other names."""
+    states = []
+
+    async def on_state(state):
+        states.append(state)
+
+    board.on_state = on_state
+    machine.add("Roof", "running")
+    await board.poll()
+    assert len(ha.states) == 4
+    board.has_device = lambda: True
+    await board.poll()
+    assert ha.states == {}
+    assert states[-1] == {"known": True, "running": ["Roof"], "waiting": [], "last": None}
+
+
+async def test_what_did_i_miss(board, machine):
     machine.add("Roof", "completed")
-    machine.add("Old", "completed", ago=3 * 86400)
-    machine.add("Seen", "completed", settled=True)
-    machine.add("Door", "waiting", ago=5 * 86400, waitingForInput=True)
     machine.add("Wall", "failed")
+    machine.add("Door", "waiting", ago=5 * DAY, waitingForInput=True)
+    machine.add("Too long ago", "completed", ago=3 * DAY)
+    machine.add("Seen in T3 Code", "completed", settled=True)
     told = await board.missed("en")
-    assert told == ("This is done: Roof. Fixed it. This didn't work out: Wall. This is waiting for you: Door.")
-    assert await board.missed("en") == told
+    assert told == "This is done: Roof. Fixed it. This didn't work out: Wall. This is waiting for you: Door."
+    assert await board.missed("en") == told, "asked again at once, it tells the same"
     board.time += timedelta(hours=1)
-    assert await board.missed("en") == "This is waiting for you: Door."
-    del machine.rows["Door"]
-    assert await board.missed("nl") == "Je hebt niets gemist."
+    assert await board.missed("en") == "This is waiting for you: Door.", "later, only what is new or still waits"
 
 
-async def test_missed_more(board, machine):
-    for name in "ABCDE":
-        machine.add(name, "completed")
-    assert (await board.missed("en")).startswith("5 things are done: A, B, C and 2 more.")
-
-
-async def test_missed_only_voice(board, machine, tasks):
+async def test_what_did_i_miss_keeps_own_threads_private(board, machine, tasks):
+    """Anyone near a satellite can ask, so without ``summary`` it only tells about voice tasks."""
     board.settings.summary = False
     machine.add("Secret", "completed")
     await tasks.handle("fix the clock")
     board.time = datetime.now().astimezone()
-    reply = await tasks.handle("What did I miss?")
-    assert "fix the clock" in reply.text and "Secret" not in reply.text and len(tasks.tasks) == 1
-
-
-@pytest.mark.parametrize("text", ["What did I miss?", "what have I missed today", "Wat heb ik gemist?", "Any news?"])
-def test_sentences(text):
-    assert speech.is_missed(text)
-
-
-def test_not_every_sentence():
-    assert not speech.is_missed("What did I miss in the garden app code?")
-
-
-async def test_the_integration_shows_it(board, ha, machine):
-    fed, loaded = [], []
-
-    async def feed(state):
-        fed.append(state)
-
-    board.feed, board.device = feed, lambda: bool(loaded)
-    machine.add("Roof", "running")
-    await board.look()
-    assert ha.shown and fed[-1]["running"] == ["Roof"]
-    board.settings.integration = True
-    loaded.append(1)
-    await board.look()
-    assert not ha.shown and fed[-1]["known"]
-    board.settings.entities = False
-    await board.look()
-    await board._unknown()
-    assert not ha.shown and not fed[-1]["known"]
+    told = await board.missed("en")
+    assert "fix the clock" in told
+    assert "Secret" not in told

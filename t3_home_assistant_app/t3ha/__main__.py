@@ -1,3 +1,5 @@
+"""Starts the app: the web server, the voice assistant and everything in app.py. Stops them in time for a backup."""
+
 from __future__ import annotations
 
 import argparse
@@ -13,6 +15,7 @@ from aiohttp import web
 
 from . import voice
 from .app import App
+from .ha import HA_PROBLEMS
 from .web import make_web
 
 _LOGGER = logging.getLogger("t3ha")
@@ -25,25 +28,40 @@ async def tell_home_assistant(app: App, port: int) -> None:
         try:
             await app.ha.announce_app(port)
             return
-        except (aiohttp.ClientError, TimeoutError) as err:
+        except HA_PROBLEMS as err:
             _LOGGER.info("Home Assistant does not answer yet: %s", err)
 
 
-async def main() -> None:
+def read_options() -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="t3ha")
     parser.add_argument("--data", type=Path, default=Path("/data"))
     parser.add_argument("--web-port", type=int, default=8099)
     parser.add_argument("--voice-port", type=int, default=10400)
     parser.add_argument("--t3-port", type=int, default=3773)
     parser.add_argument("--local", action="store_true", help="for development: only this machine may open the page")
-    options = parser.parse_args()
+    return parser.parse_args()
 
+
+def set_up_log(data: Path) -> None:
+    """At the level the user chose in the app's configuration in Home Assistant."""
     try:
-        level = json.loads((options.data / "options.json").read_text()).get("log_level", "info")
+        level = json.loads((data / "options.json").read_text()).get("log_level", "info")
     except (OSError, ValueError):
         level = "info"
     logging.basicConfig(level=level.upper(), format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
+
+
+async def wait_for_stop() -> None:
+    stop = asyncio.Event()
+    for number in (signal.SIGTERM, signal.SIGINT):
+        asyncio.get_running_loop().add_signal_handler(number, stop.set)
+    await stop.wait()
+
+
+async def main() -> None:
+    options = read_options()
+    set_up_log(options.data)
     version = os.environ.get("APP_VERSION", "dev")
 
     async with aiohttp.ClientSession() as session:
@@ -57,10 +75,7 @@ async def main() -> None:
         app.start()
         telling = asyncio.create_task(tell_home_assistant(app, options.voice_port)) if app.ha.available else None
 
-        stop = asyncio.Event()
-        for number in (signal.SIGTERM, signal.SIGINT):
-            asyncio.get_running_loop().add_signal_handler(number, stop.set)
-        await stop.wait()
+        await wait_for_stop()
         _LOGGER.info("Stopping")
         if telling:
             telling.cancel()

@@ -12,13 +12,13 @@ from wyoming.info import Attribution, Describe, HandleModel, HandleProgram, Info
 from wyoming.ping import Ping, Pong
 from wyoming.server import AsyncEventHandler, AsyncServer
 
-from . import speech
+from . import APP_NAME
+from .sentences import say
 from .tasks import Tasks
 
 _LOGGER = logging.getLogger(__name__)
 
-NAME = "T3 Home Assistant App"
-CREDIT = Attribution(name="T3 Home Assistant App", url="https://github.com/Metal-Eagle/t3-home-assistant-app")
+CREDIT = Attribution(name=APP_NAME, url="https://github.com/Metal-Eagle/t3-home-assistant-app")
 ALLOWED = {"127.0.0.1", "::1", "172.30.32.1"}
 """This machine, and Home Assistant itself on the Supervisor's network. Other apps
 are on that network too, and must not be able to give tasks."""
@@ -28,7 +28,7 @@ def info(version: str) -> Info:
     return Info(
         handle=[
             HandleProgram(
-                name=NAME,
+                name=APP_NAME,
                 description="Gives what you say to your own T3 Code machine",
                 attribution=CREDIT,
                 installed=True,
@@ -79,7 +79,7 @@ class Handler(AsyncEventHandler):
                 )
             except Exception:
                 _LOGGER.exception("Could not handle a request")
-                failed = speech.say(heard.language, "refused", reason="internal error")
+                failed = say(heard.language, "refused", reason="internal error")
                 await self.write_event(NotHandled(text=failed).event())
                 return False
             await self.write_event(Handled(text=reply.text, continue_conversation=reply.listen).event())

@@ -37,8 +37,10 @@ ELSEWHERE = re.compile(r"/~env/(\w+)(/.*)")
 SESSION = "t3_session"
 KEEP = 48 << 20
 """Bytes of T3 Code's own files kept in memory, ready to send. A page needs about 5 MB of them."""
-CHANGE = ("text/html", "text/css", "text/javascript", "application/javascript", "application/manifest+json")
+REWRITTEN = ("text/html", "text/css", "text/javascript", "application/javascript", "application/manifest+json")
 
+# Headers that are not passed on. HOP: they are about one connection. NOT_ASKED: not to T3 Code, as they are about
+# the browser or Home Assistant. NOT_ANSWERED: not to the browser, as the sign-in stays here and the length changes.
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te", "trailer",
        "transfer-encoding", "upgrade"}  # fmt: skip
 NOT_ASKED = HOP | {"host", "origin", "referer", "cookie", "accept-encoding", "content-length", "x-ingress-path",
@@ -54,8 +56,7 @@ class Proxy:
         self.environments = environments
         self._session = session
         self._store = store
-        saved = store.load({})
-        self._cookies: dict[str, str] = saved if isinstance(saved, dict) else {}
+        self._cookies: dict[str, str] = store.load_dict()
         self._checked = False
         self._lock = asyncio.Lock()
         self._files: dict[tuple[str, str], tuple[CIMultiDict[str], bytes]] = {}
@@ -136,24 +137,17 @@ class Proxy:
     async def _answer(
         self, request: web.Request, answer: aiohttp.ClientResponse, base: str, ours: bool, version: str | None
     ) -> web.StreamResponse:
+        """``ours``: from the T3 Code in this app, not from another machine."""
         if ours:
             self._keep_cookies(answer)
-        headers = CIMultiDict((k, v) for k, v in answer.headers.items() if k.lower() not in NOT_ANSWERED)
-        # Only Home Assistant's own page may show it, as T3 Code itself allows no page at all.
-        if policy := headers.get("Content-Security-Policy"):
-            headers["Content-Security-Policy"] = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
-        if headers.get("X-Frame-Options", "").upper() == "DENY":
-            headers["X-Frame-Options"] = "SAMEORIGIN"
-        where = headers.get("Location", "")
-        if where.startswith("/") and not where.startswith("//"):
-            headers["Location"] = base + where
+        headers = self._answer_headers(answer, base)
         # Files that agents made come from /api/ and are not T3 Code's own, so they stay as they are.
         path = request.rel_url.raw_path.removeprefix(MOUNT)
         own = ours and not path.startswith("/api/") and answer.status == 200 and request.method == "GET"
-        if own and answer.content_type in CHANGE:
+        if own and answer.content_type in REWRITTEN:
             headers.popall("ETag", None)
             headers.popall("Last-Modified", None)
-            text = change(await answer.text("utf-8"), answer.content_type, base, self.environments.for_page())
+            text = rewrite(await answer.text("utf-8"), answer.content_type, base, self.environments.for_page())
             body = text.encode()
             if path.startswith("/assets/") and "immutable" in headers.get("Cache-Control", ""):
                 self._keep(path, base, version, headers, body)
@@ -166,6 +160,19 @@ class Proxy:
             await response.write(chunk)
         await response.write_eof()
         return response
+
+    @staticmethod
+    def _answer_headers(answer: aiohttp.ClientResponse, base: str) -> CIMultiDict[str]:
+        headers = CIMultiDict((k, v) for k, v in answer.headers.items() if k.lower() not in NOT_ANSWERED)
+        # Only Home Assistant's own page may show it, as T3 Code itself allows no page at all.
+        if policy := headers.get("Content-Security-Policy"):
+            headers["Content-Security-Policy"] = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+        if headers.get("X-Frame-Options", "").upper() == "DENY":
+            headers["X-Frame-Options"] = "SAMEORIGIN"
+        where = headers.get("Location", "")
+        if where.startswith("/") and not where.startswith("//"):
+            headers["Location"] = base + where
+        return headers
 
     async def _socket(self, request: web.Request, target: URL, machine: dict[str, Any] | None) -> web.StreamResponse:
         if machine is None:
@@ -196,8 +203,7 @@ class Proxy:
                 for way in ways:
                     way.cancel()
                 await asyncio.gather(*ways, return_exceptions=True)
-                code = there.close_code or 1000
-                await here.close(code=code if code < 1004 or 1007 <= code <= 1014 or code >= 3000 else 1001)
+                await here.close(code=closing_code(there.close_code))
         return here
 
     # -------------------------------------------------------------- sign in
@@ -211,13 +217,11 @@ class Proxy:
                 if self._cookies and await self._signed_in():
                     self._checked = True
                     return
-                code = re.search(r"token=([\w-]+)", await self.runtime.command("pair"))
-                if code is None:
-                    raise RuntimeProblem("T3 Code gave no sign-in code.")
+                code = await self.runtime.pairing_code()
                 self._cookies = {}
                 async with self._session.post(
                     f"{self.runtime.url}/api/auth/browser-session",
-                    json={"credential": code[1]},
+                    json={"credential": code},
                     timeout=aiohttp.ClientTimeout(total=30),
                 ) as answer:
                     self._keep_cookies(answer)
@@ -258,6 +262,7 @@ class Proxy:
 
 
 async def pass_on(source: Any, to: Any) -> None:
+    """Send what comes from one websocket to the other, until it ends."""
     async for message in source:
         if message.type is aiohttp.WSMsgType.TEXT:
             await to.send_str(message.data)
@@ -265,8 +270,18 @@ async def pass_on(source: Any, to: Any) -> None:
             await to.send_bytes(message.data)
 
 
-def change(text: str, kind: str, base: str, machines: list[dict[str, str]] | None = None) -> str:
-    """Put ``base`` before the paths in one of T3 Code's own files."""
+def closing_code(theirs: int | None) -> int:
+    """The code to close a websocket with, as the other side did. Some codes only have a meaning inside a browser."""
+    code = theirs or 1000
+    may_be_sent = code < 1004 or 1007 <= code <= 1014 or code >= 3000
+    return code if may_be_sent else 1001
+
+
+def rewrite(text: str, kind: str, base: str, machines: list[dict[str, str]] | None = None) -> str:
+    """Put ``base`` before the paths in one of T3 Code's own files.
+
+    This knows how T3 Code's build tool, Vite, writes them. A new T3 Code that is built differently can need a change here.
+    """
     if kind == "text/html":
         text = re.sub(r"""(\b(?:src|href)=["'])/(?!/)""", rf"\1{base}/", text)
         script = SHIM.replace('"%BASE%"', json.dumps(base), 1)

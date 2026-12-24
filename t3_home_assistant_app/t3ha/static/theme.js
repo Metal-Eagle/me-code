@@ -1,22 +1,65 @@
-// Takes over the colours and letters of T3 Code when this page is shown inside it.
+"use strict";
+// Takes over the colours and letters of T3 Code when the settings page is shown inside it.
 (() => {
-  let host;
-  try { host = window.parent !== window && window.parent.__t3 ? window.parent.document : null; } catch { host = null; }
-  if (!host) return;
-  const NAMES = ["background", "foreground", "card", "muted", "muted-foreground", "border", "input", "primary", "primary-foreground", "accent", "destructive", "ring", "popover", "font-sans"];
-  const root = document.documentElement, from = host.documentElement;
-  const take = () => {
-    const style = window.parent.getComputedStyle(from);
-    for (const name of NAMES) { const value = style.getPropertyValue(`--${name}`).trim(); if (value) root.style.setProperty(`--${name}`, value); }
-    root.style.colorScheme = from.classList.contains("dark") ? "dark" : "light";
-  };
-  take();
-  new MutationObserver(take).observe(from, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
-  const fonts = [];
-  for (const sheet of host.styleSheets) {
-    try { for (const rule of sheet.cssRules) if (rule instanceof window.parent.CSSFontFaceRule) fonts.push(rule.cssText); } catch { /* Not T3 Code's own. */ }
+  const VARIABLES = [
+    "background",
+    "foreground",
+    "card",
+    "muted",
+    "muted-foreground",
+    "border",
+    "input",
+    "primary",
+    "primary-foreground",
+    "accent",
+    "destructive",
+    "ring",
+    "popover",
+    "font-sans",
+  ];
+
+  /** T3 Code's page around this one, or null when this page is shown on its own. */
+  function findT3Code() {
+    try {
+      return window.parent !== window && window.parent.__t3 ? window.parent.document : null;
+    } catch {
+      return null; // The page around it is from somewhere else.
+    }
   }
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(fonts.join("\n"));
-  document.adoptedStyleSheets = [sheet];
+
+  const t3 = findT3Code();
+  if (!t3) return;
+
+  function takeColours() {
+    const from = window.parent.getComputedStyle(t3.documentElement);
+    const to = document.documentElement.style;
+    for (const name of VARIABLES) {
+      const value = from.getPropertyValue(`--${name}`).trim();
+      if (value) to.setProperty(`--${name}`, value);
+    }
+    to.colorScheme = t3.documentElement.classList.contains("dark") ? "dark" : "light";
+  }
+
+  function takeFonts() {
+    const fonts = [];
+    for (const sheet of t3.styleSheets) {
+      try {
+        for (const rule of sheet.cssRules) {
+          if (rule instanceof window.parent.CSSFontFaceRule) fonts.push(rule.cssText);
+        }
+      } catch {
+        // A style sheet from somewhere else can't be read.
+      }
+    }
+    const own = new CSSStyleSheet();
+    own.replaceSync(fonts.join("\n"));
+    document.adoptedStyleSheets = [own];
+  }
+
+  takeColours();
+  new MutationObserver(takeColours).observe(t3.documentElement, {
+    attributes: true,
+    attributeFilter: ["class", "style", "data-theme"],
+  });
+  takeFonts();
 })();

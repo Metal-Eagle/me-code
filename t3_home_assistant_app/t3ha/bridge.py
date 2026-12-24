@@ -18,10 +18,10 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-import aiohttp
 from aiohttp import WSMsgType, web
 
-from .ha import HomeAssistant
+from .background import Jobs
+from .ha import HA_PROBLEMS, HomeAssistant
 from .settings import Settings, Store
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,13 +30,16 @@ SOURCE = Path(__file__).resolve().parent.parent / "integration" / DOMAIN
 CONFIG = Path("/homeassistant")
 """Home Assistant's configuration, see map in config.yaml."""
 PORT = 8099
+"""Where Home Assistant finds the app: the web server of web.py."""
+NOT_INSTALLED = {"key": "", "announced": "", "installed": False}
 ICON, OLD_ICON = "t3:house", "mdi:code-braces"
 """The integration brings the first. The second is in config.yaml, and stays when the user has another."""
-PROBLEMS = (aiohttp.ClientError, TimeoutError, OSError, KeyError, TypeError, ValueError)
+PROBLEMS = (*HA_PROBLEMS, OSError, KeyError, TypeError, ValueError)
 Command = Callable[[dict[str, Any]], Awaitable[tuple[bool, str]]]
+"""Does what the integration asks. Returns whether that worked, and what to say about it."""
 
 
-def same(a: Path, b: Path) -> bool:
+def same_files(a: Path, b: Path) -> bool:
     """The same files with the same content. What Python compiled doesn't count."""
 
     def files(top: Path) -> set[Path]:
@@ -48,6 +51,7 @@ def same(a: Path, b: Path) -> bool:
 
 
 def manifest(folder: Path) -> dict[str, Any]:
+    """An integration's manifest.json. Empty when there is none."""
     try:
         found = json.loads((folder / "manifest.json").read_text())
     except (OSError, ValueError):
@@ -68,15 +72,16 @@ class Bridge:
         self.ha = ha
         self.settings = settings
         self.status = ""
-        """restart, add or connected. Empty when it is off."""
+        """What the user has to do, if anything: restart (Home Assistant), add (the device) or connected.
+        Empty when it is off."""
         self.problem = ""
-        self.changed: Callable[[], None] = lambda: None
+        self.on_change: Callable[[], None] = lambda: None
+        """Called when ``status`` is another one."""
         self._command = command
         self._config, self._source = config, source
         self._store = store
-        saved = store.load({})
-        self._saved: dict[str, Any] = {"key": "", "announced": "", "installed": False}
-        self._saved.update(saved if isinstance(saved, dict) else {})
+        self._saved = store.load_dict(**NOT_INSTALLED)
+        """``key``: what Home Assistant signs in with. ``announced``: the id of the announcement."""
         self._sockets: set[web.WebSocketResponse] = set()
         self._state: dict[str, Any] = {"known": False, "running": [], "waiting": [], "last": None}
         self._announced_now = False
@@ -91,7 +96,7 @@ class Bridge:
 
     # -------------------------------------------------------------- on, off
 
-    async def look(self) -> None:
+    async def apply_settings(self) -> None:
         """Make it as the settings say. Called again and again, so what fails now is done later."""
         async with self._lock:
             before = self.status
@@ -105,7 +110,7 @@ class Bridge:
                 self.problem = str(err) or "Home Assistant does not answer."
                 _LOGGER.info("The integration is not ready: %s", self.problem)
             if self.status != before:
-                self.changed()
+                self.on_change()
 
     @property
     def _target(self) -> Path:
@@ -120,7 +125,7 @@ class Bridge:
         target = self._target
         if (target.is_symlink() or target.exists()) and not self._ours():
             raise ValueError(f"There is another integration in custom_components/{DOMAIN}. Remove that first.")
-        if same(self._source, target):
+        if same_files(self._source, target):
             return False
         if not self._config.is_dir():
             raise ValueError("The app can't reach Home Assistant's configuration.")
@@ -151,23 +156,23 @@ class Bridge:
         added = (await self.ha.commands({"type": "config_entries/get", "domain": DOMAIN}))[0]
         self.status = "connected" if self._sockets or added else "add"
         if self._sockets and not self._icon_seen:
-            await self._icon(slug, OLD_ICON, ICON)
+            await self._change_icon(slug, OLD_ICON, ICON)
             self._icon_seen = True
 
-    async def _icon(self, slug: str, old: str, new: str | None) -> None:
+    async def _change_icon(self, slug: str, old: str, new: str | None) -> None:
         """Change the icon in the sidebar, unless the user chose one."""
         panels = (await self.ha.commands({"type": "get_panels"}))[0] or {}
         if (panels.get(slug) or {}).get("icon") == old:
             await self.ha.commands({"type": "frontend/update_panel", "url_path": slug, "icon": new})
 
     async def _remove(self) -> None:
-        await self._icon(await self.ha.slug(), ICON, None)
+        await self._change_icon(await self.ha.slug(), ICON, None)
         if self._saved["announced"]:
             # Home Assistant then removes the device too.
             await self.ha.withdraw(self._saved["announced"])
         if self._ours():
             await asyncio.to_thread(shutil.rmtree, self._target)
-        self._saved = {"key": "", "announced": "", "installed": False}
+        self._saved = dict(NOT_INSTALLED)
         self._store.save(self._saved)
         self._announced_now = self._icon_seen = False
         self.status = ""
@@ -202,25 +207,24 @@ class Bridge:
             return web.Response(status=401)
         if self._closing:
             return web.Response(status=503)
-        made = web.WebSocketResponse(timeout=2, heartbeat=30, max_msg_size=64 * 1024)
-        await made.prepare(request)
-        self._sockets.add(made)
-        jobs: set[asyncio.Task[None]] = set()
+        socket_ = web.WebSocketResponse(timeout=2, heartbeat=30, max_msg_size=64 * 1024)
+        await socket_.prepare(request)
+        self._sockets.add(socket_)
+        answers = Jobs()
         try:
-            await made.send_json({"type": "state", "state": self._state})
+            await socket_.send_json({"type": "state", "state": self._state})
             if self.status == "add":
                 self.status = "connected"
-                self.changed()
-            async for message in made:
+                self.on_change()
+            async for message in socket_:
                 if message.type is WSMsgType.TEXT:
-                    job = asyncio.create_task(self._answer(made, message.json()))
-                    jobs.add(job)
-                    job.add_done_callback(jobs.discard)
+                    # Not waited for: a task can take a while, and a second question may come meanwhile.
+                    answers.start(self._answer(socket_, message.json()))
         except (ConnectionError, ValueError) as err:
             _LOGGER.info("The connection with Home Assistant ended: %s", err)
         finally:
-            self._sockets.discard(made)
-        return made
+            self._sockets.discard(socket_)
+        return socket_
 
     async def _answer(self, to: web.WebSocketResponse, asked: dict[str, Any]) -> None:
         try:

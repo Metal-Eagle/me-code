@@ -1,10 +1,14 @@
-"""Puts the parts together: T3 Code, the link to a machine, and the tasks."""
+"""Puts the parts together, keeps T3 Code running and up to date, and links it to the user's machine.
+
+What each part does is at the top of its own file. AGENTS.md has the map.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import logging
 import re
+from collections.abc import Coroutine
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -12,11 +16,12 @@ from urllib.parse import parse_qs, urlsplit
 import aiohttp
 
 from .asker import Asker
+from .background import Jobs, cancel
 from .board import Board
 from .bridge import Bridge
-from .client import Client, MachineClient, ToolProblem
+from .client import T3_PROBLEMS, Client, MachineClient
 from .environments import Environments
-from .ha import HomeAssistant
+from .ha import HA_PROBLEMS, HomeAssistant
 from .home import Home
 from .news import News
 from .proxy import Proxy
@@ -27,6 +32,7 @@ from .tasks import Tasks
 _LOGGER = logging.getLogger(__name__)
 
 CHECK_EVERY = 15
+"""Seconds between two looks at whether all is as it should be."""
 UPDATE_EVERY = 12 * 3600
 LINK_USE_EVERY = 24 * 3600
 """A link ends after 30 days without use, so use it every day."""
@@ -36,51 +42,99 @@ class App:
     def __init__(
         self, data: Path, session: aiohttp.ClientSession, t3_port: int = 3773, ha: HomeAssistant | None = None
     ):
+        self._session = session
         self.store = Store(data / "settings.json")
         self.settings: Settings = load_settings(self.store)
-        self._session = session
+
+        # T3 Code in this app, and the machines it knows.
         self.runtime = Runtime(data, session, t3_port)
         self.client = Client(self.runtime, session)
         self.environments = Environments(session, Store(data / "environments.json"))
         self.proxy = Proxy(self.runtime, session, Store(data / "web.json"), self.environments)
-        self.ha = ha or HomeAssistant(session)
-        self.news = news = News(self.ha, self.settings)
-        self.tasks = Tasks(self.client, self.settings, news, Store(data / "tasks.json"))
         self._machine: MachineClient | None = None
-        self.asker = Asker(self.tasks, news, self.settings, Store(data / "questions.json"), self.machine)
+
+        # What the app does with them in Home Assistant.
+        self.ha = ha or HomeAssistant(session)
+        self.news = News(self.ha, self.settings)
+        self.tasks = Tasks(self.client, self.settings, self.news, Store(data / "tasks.json"))
+        self.asker = Asker(self.tasks, self.news, self.settings, Store(data / "questions.json"), self.machine)
         self.board = Board(self.ha, self.tasks, self.settings, Store(data / "board.json"), self.machine)
-        self.home = Home(self.ha, self.settings, Store(data / "home.json"), self._signed_in)
-        self.bridge = Bridge(self.ha, self.settings, Store(data / "bridge.json"), self._asked)
-        self.bridge.changed = self.board.wake
-        self.board.device = lambda: self.bridge.loaded
-        self.board.feed = self._feed
-        self._ears: asyncio.Task[None] | None = None
-        self._helpers: set[asyncio.Task[None]] = set()
+        self.home = Home(self.ha, self.settings, Store(data / "home.json"), self._client_of)
+        self.bridge = Bridge(self.ha, self.settings, Store(data / "bridge.json"), self._from_integration)
+        self.bridge.on_change = self.board.wake
+        self.board.has_device = lambda: self.bridge.loaded
+        self.board.on_state = self._to_integration
+
         self.state = "starting"
         """starting, updating, running or problem."""
         self.problem = ""
         self.newest = ""
+        """The newest version of the channel. Empty: not looked up yet."""
         self.link: dict[str, Any] | None = None
         self.links: list[dict[str, Any]] = []
         """Every machine linked to the T3 Code in this app. Voice uses one of them: ``link``."""
         self._bad = ""
         """A version that did not start here. It is not tried again by itself."""
+        self._next_update = 0.0
+        """When to look for a new version, in the event loop's time."""
         self._busy = asyncio.Lock()
         """Held while the server is started, updated or linked."""
-        self._keeper: asyncio.Task[None] | None = None
         self._resumed = False
+        self._keeper: asyncio.Task[None] | None = None
+        self._listener: asyncio.Task[None] | None = None
+        self._jobs = Jobs()
 
     def save(self) -> None:
         self.store.save(vars(self.settings))
-
-    # --------------------------------------------------------------- server
 
     def start(self) -> None:
         self._keeper = asyncio.create_task(self._keep())
         self.asker.start()
         self.board.start()
         if self.ha.available:
-            self._ears = asyncio.create_task(self._listen())
+            self._listener = asyncio.create_task(self._listen())
+
+    async def close(self) -> None:
+        await cancel(self._listener)
+        await self._jobs.cancel()
+        await self.home.close()
+        await self.board.close()
+        await self.bridge.close()
+        await cancel(self._keeper)
+        await self.asker.close()
+        try:
+            await self.tasks.close()
+        finally:
+            await self.runtime.stop()
+
+    def _in_background(self, work: Coroutine[Any, Any, Any]) -> None:
+        async def safe() -> None:
+            try:
+                await work
+            except (*T3_PROBLEMS, *HA_PROBLEMS) as err:
+                _LOGGER.warning("Could not do that: %s", err)
+            except Exception:
+                _LOGGER.exception("Something went wrong")
+
+        self._jobs.start(safe())
+
+    def change_settings(self, new: dict[str, Any]) -> None:
+        """Take over settings from the page, and do at once what they ask for. Raises ValueError when one is wrong."""
+        channel = self.settings.channel
+        self.settings.change(new)
+        self.save()
+        if self.settings.channel != channel:
+            self.newest = ""
+            self._next_update = 0.0
+        if "entities" in new:
+            self.board.wake()
+        if "integration" in new:
+            self._in_background(self.bridge.apply_settings())
+            self.board.wake()
+        if {"control", "control_address"} & set(new):
+            self._in_background(self.home.apply_settings())
+
+    # ------------------------------------------------------- Home Assistant
 
     async def _listen(self) -> None:
         """Hear from Home Assistant what is pressed on a phone."""
@@ -92,20 +146,21 @@ class App:
                     if number < 0:
                         wait = 5
                         # Home Assistant may have restarted.
-                        self._help(self.bridge.look())
+                        self._in_background(self.bridge.apply_settings())
                         self.board.wake()
                     else:
                         data = event.get("data") or {}
-                        self._help(self.asker.phone(str(data.get("action", "")), str(data.get("reply_text") or "")))
-            except (aiohttp.ClientError, TimeoutError, TypeError, ValueError) as err:
+                        pressed, typed = str(data.get("action", "")), str(data.get("reply_text") or "")
+                        self._in_background(self.asker.phone(pressed, typed))
+            except (*HA_PROBLEMS, TypeError, ValueError) as err:
                 _LOGGER.info("Can't listen to Home Assistant right now: %s", err)
             await asyncio.sleep(wait)
             wait = min(wait * 2, 60)
 
-    async def _feed(self, state: dict[str, Any]) -> None:
+    async def _to_integration(self, state: dict[str, Any]) -> None:
         await self.bridge.show({**state, "t3": self.runtime.version})
 
-    async def _asked(self, asked: dict[str, Any]) -> tuple[bool, str]:
+    async def _from_integration(self, asked: dict[str, Any]) -> tuple[bool, str]:
         """What the integration wants done."""
         if asked.get("type") == "stop":
             return await self.tasks.stop_last(await self.news.language())
@@ -114,79 +169,42 @@ class App:
             return True, (await self.tasks.handle(asked["text"][:4000], language=language)).text
         return False, "The app does not know that. Is it up to date?"
 
-    def _help(self, work: Any) -> None:
-        async def safe() -> None:
-            try:
-                await work
-            except (ToolProblem, RuntimeProblem, aiohttp.ClientError, TimeoutError) as err:
-                _LOGGER.warning("Could not do that: %s", err)
-            except Exception:
-                _LOGGER.exception("Something went wrong")
-
-        job = asyncio.create_task(safe())
-        self._helpers.add(job)
-        job.add_done_callback(self._helpers.discard)
-
-    def changed(self, new: dict[str, Any]) -> None:
-        """Do at once what a changed setting asks for."""
-        if "entities" in new:
-            self.board.wake()
-        if "integration" in new:
-            self._help(self.bridge.look())
-            self.board.wake()
-        if {"control", "control_address"} & set(new):
-            self._help(self.home.look())
-
-    async def close(self) -> None:
-        jobs = [job for job in (self._ears, *self._helpers) if job]
-        for job in jobs:
-            job.cancel()
-        await asyncio.gather(*jobs, return_exceptions=True)
-        await self.home.close()
-        await self.board.close()
-        await self.bridge.close()
-        if self._keeper:
-            self._keeper.cancel()
-            await asyncio.gather(self._keeper, return_exceptions=True)
-        await self.asker.close()
-        try:
-            await self.tasks.close()
-        finally:
-            await self.runtime.stop()
+    # -------------------------------------------------------------- T3 Code
 
     async def _keep(self) -> None:
         """Keep T3 Code running, up to date and linked."""
         loop = asyncio.get_running_loop()
         fails = 0
-        next_update = next_link = 0.0
+        next_link = 0.0
         while True:
             try:
                 if not self.runtime.running:
                     await self._start()
                     next_link = 0.0
-                if loop.time() >= next_update and (self.settings.auto_update or not self.newest):
+                if loop.time() >= self._next_update and (self.settings.auto_update or not self.newest):
                     if await self._update_if_idle():
-                        next_update = loop.time() + UPDATE_EVERY
+                        self._next_update = loop.time() + UPDATE_EVERY
                 if loop.time() >= next_link:
-                    await self.look_at_link()
+                    await self.refresh_link()
                     linked = self.link is not None and self.link["status"] == "reachable"
                     next_link = loop.time() + (LINK_USE_EVERY if linked else CHECK_EVERY)
                 await self.environments.renew()
-                await self.home.look()
-                await self.bridge.look()
+                await self.home.apply_settings()
+                await self.bridge.apply_settings()
                 fails = 0
-            except (RuntimeProblem, ToolProblem) as err:
+            except T3_PROBLEMS as err:
                 fails += 1
                 self.problem = scrub(str(err))
                 self.state = "running" if self.runtime.running else "problem"
                 _LOGGER.warning("%s", self.problem)
-                next_update = max(next_update, loop.time() + 3600)
+                self._next_update = max(self._next_update, loop.time() + 3600)
             except Exception:
                 fails += 1
                 _LOGGER.exception("Something went wrong")
             await asyncio.sleep(min(CHECK_EVERY * 2**fails, 600) if fails else CHECK_EVERY)
 
     async def _start(self) -> None:
+        """Start the version used last. The very first time, get the newest one."""
         async with self._busy:
             self.state = "starting"
             self.client.forget()
@@ -202,7 +220,9 @@ class App:
             self.tasks.resume()
 
     async def _update_if_idle(self) -> bool:
-        """Look for a new version, and take it unless a task is going on."""
+        """Look for a new version, and take it unless a task is going on. Returns whether that is dealt with."""
+        if self.newest and self.tasks.busy:
+            return False  # Tried again every few seconds, so don't ask npm each time.
         self.newest = await self.runtime.newest(self.settings.channel)
         if self.newest in (self.runtime.version, self._bad) or self.ahead or not self.settings.auto_update:
             return True
@@ -221,6 +241,7 @@ class App:
         return bool(self.settings.channel in CHANNELS and running and self.newest and older(self.newest, running))
 
     async def update(self) -> None:
+        """Take the newest version now, also when tasks are running."""
         async with self._busy:
             self.newest = await self.runtime.newest(self.settings.channel)
             if self.newest == self.runtime.version:
@@ -243,24 +264,29 @@ class App:
 
     # ----------------------------------------------------------------- link
 
-    async def look_at_link(self) -> None:
-        self.links = (await self.client.call("t3_environment_links"))["links"]
+    async def _fetch_links(self) -> list[dict[str, Any]]:
+        return (await self.client.call("t3_environment_links"))["links"]
+
+    async def refresh_link(self) -> None:
+        self.links = await self._fetch_links()
         if not self.settings.machine and len(self.links) == 1:
             # Linked in T3 Code's own settings. With more than one, the user chooses.
             self._use(self.links[0]["environmentId"])
-        self.link = next((link for link in self.links if link["environmentId"] == self.settings.machine), None)
-        if self.link is None:
-            return
-        self._use_access(self.link["access"])
+        self.link = self._link_of(self.settings.machine)
+        if self.link is not None:
+            self._use_access(self.link["access"])
+
+    def _link_of(self, machine: str) -> dict[str, Any] | None:
+        return next((link for link in self.links if link["environmentId"] == machine), None)
 
     async def choose(self, machine: str) -> None:
         """Give what is said to another linked machine."""
         async with self._busy:
-            self.links = (await self.client.call("t3_environment_links"))["links"]
-            if machine not in [link["environmentId"] for link in self.links]:
+            self.links = await self._fetch_links()
+            if self._link_of(machine) is None:
                 raise ValueError("That machine is not linked any more.")
             self._use(machine)
-            await self.look_at_link()
+            await self.refresh_link()
 
     def machine(self) -> MachineClient | None:
         """The user's own machine, when the app is signed in there."""
@@ -271,21 +297,27 @@ class App:
             self._machine = MachineClient(self.environments, machine, self._session)
         return self._machine
 
-    def _signed_in(self, machine: str) -> MachineClient | None:
+    def _client_of(self, machine: str) -> MachineClient | None:
+        """Any machine the app is signed in to, also one that is not used any more."""
         if machine == self.settings.machine:
             return self.machine()
         return MachineClient(self.environments, machine, self._session) if machine in self.environments.known else None
 
     def _use(self, machine: str) -> None:
-        if self.settings.machine != machine:
-            self.tasks.forget_machine()
-            self.asker.forget()
-            self.board.forget()
-            self.settings.control = False
-            self.settings.ask_projects = []
-            self.settings.machine = machine
-            self.settings.project = self.settings.provider = self.settings.model = self.settings.effort = ""
-            self.save()
+        """Make this the machine for voice. What was chosen from the old one is not there any more."""
+        if self.settings.machine == machine:
+            return
+        self._forget_machine()
+        self.settings.control = False
+        self.settings.ask_projects = []
+        self.settings.machine = machine
+        self.settings.project = self.settings.provider = self.settings.model = self.settings.effort = ""
+        self.save()
+
+    def _forget_machine(self) -> None:
+        self.tasks.forget_machine()
+        self.asker.forget_machine()
+        self.board.forget_machine()
 
     def _use_access(self, access: str) -> None:
         self.tasks.access = access
@@ -305,42 +337,43 @@ class App:
         async with self._busy:
             if show:
                 machine = await self.environments.add(url, code)
-                await self.look_at_link()
-                linked = next((link for link in self.links if link["environmentId"] == machine), None)
-                if linked and linked["status"] == "reachable" and linked["access"] == access:
-                    self._use(machine)
-                    self.link = linked
-                    self._use_access(access)
+                await self.refresh_link()
+                known = self._link_of(machine)
+                if known and known["status"] == "reachable" and known["access"] == access:
+                    self._use_link(known)
                     return
                 code = await self.environments.code(machine)
-            before = {link["environmentId"] for link in (await self.client.call("t3_environment_links"))["links"]}
-            try:
-                printed = await self.runtime.command(
-                    "environment", "link", url, "--pairing-code", code, "--access", access
-                )
-            except RuntimeProblem as err:
-                raise RuntimeProblem(str(err).replace(code, "***")) from None
-            links = (await self.client.call("t3_environment_links"))["links"]
-            new = [link for link in links if link["environmentId"] in printed] or [
-                link for link in links if link["environmentId"] not in before
-            ]
-            if not new:
-                raise RuntimeProblem("T3 Code did not make a link. Make a new code and try again.")
-            self._use(new[0]["environmentId"])
-            self.link, self.links = new[0], links
-            self._use_access(new[0]["access"])
+            self._use_link(await self._make_link(url, code, access))
+
+    async def _make_link(self, url: str, code: str, access: str) -> dict[str, Any]:
+        before = {link["environmentId"] for link in await self._fetch_links()}
+        try:
+            printed = await self.runtime.command("environment", "link", url, "--pairing-code", code, "--access", access)
+        except RuntimeProblem as err:
+            raise RuntimeProblem(str(err).replace(code, "***")) from None
+        self.links = await self._fetch_links()
+        # A machine that was linked before is not new, but T3 Code then prints its id.
+        named = [link for link in self.links if link["environmentId"] in printed]
+        new = named or [link for link in self.links if link["environmentId"] not in before]
+        if not new:
+            raise RuntimeProblem("T3 Code did not make a link. Make a new code and try again.")
+        return new[0]
+
+    def _use_link(self, link: dict[str, Any]) -> None:
+        self._use(link["environmentId"])
+        self.link = link
+        self._use_access(link["access"])
 
     async def disconnect(self) -> None:
         async with self._busy:
-            if self.settings.machine:
+            machine = self.settings.machine
+            if machine:
                 self.settings.control = False
-                await self.home.look()  # While the app is still signed in there.
-                self.tasks.forget_machine()
-                self.asker.forget()
-                self.board.forget()
-                await self._unlink(self.settings.machine)
-                self.environments.remove(self.settings.machine)
-            self.links = [link for link in self.links if link["environmentId"] != self.settings.machine]
+                await self.home.apply_settings()  # While the app is still signed in there.
+                self._forget_machine()
+                await self._unlink(machine)
+                self.environments.remove(machine)
+            self.links = [link for link in self.links if link["environmentId"] != machine]
             self.settings.machine, self.link = "", None
             self.save()
 

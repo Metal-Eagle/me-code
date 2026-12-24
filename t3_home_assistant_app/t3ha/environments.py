@@ -15,10 +15,10 @@ from typing import Any
 
 import aiohttp
 
+from . import APP_NAME
 from .settings import Store
 
 _LOGGER = logging.getLogger(__name__)
-NAME = "T3 Home Assistant App"
 DAY = 24 * 3600
 RENEW_AFTER = 7 * DAY
 """A sign-in ends after 30 days, however much it is used. So take a new one well before."""
@@ -38,7 +38,7 @@ class Environments:
     def __init__(self, session: aiohttp.ClientSession, store: Store) -> None:
         self._session = session
         self._store = store
-        self.known: dict[str, dict[str, Any]] = store.load({})
+        self.known: dict[str, dict[str, Any]] = store.load_dict()
         """Id -> url, label, token, when it was made and when it ends."""
 
     def find(self, name: str) -> dict[str, Any] | None:
@@ -65,7 +65,7 @@ class Environments:
         made = await self._ask(
             "POST",
             f"{one['url']}/api/auth/pairing-token",
-            json={"label": NAME},
+            json={"label": APP_NAME},
             headers={"Authorization": f"Bearer {one['token']}"},
         )
         return str(made["credential"])
@@ -118,7 +118,7 @@ class Environments:
                 "subject_token": code,
                 "subject_token_type": "urn:t3:params:oauth:token-type:environment-bootstrap",
                 "requested_token_type": ACCESS_TOKEN,
-                "client_label": NAME,
+                "client_label": APP_NAME,
             },
         )
         now = time.time()

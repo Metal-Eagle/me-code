@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2
+
+- After choosing another channel under **Releases**, the app looks for its version at once. Before, that could take up to
+  12 hours, or a press on **Update now**.
+- The settings page says it when the app does not answer. When the menus could not be filled, it tries again.
+
 ## 0.9.1
 
 - The integration is now called **T3 Code**, without "(unofficial)". That word is only in the readme now. With **T3 Code

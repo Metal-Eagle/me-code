@@ -16,21 +16,20 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-import aiohttp
 from aiohttp import web
 
-from .client import Client, ToolProblem
-from .ha import HomeAssistant
-from .runtime import RuntimeProblem
+from .client import T3_PROBLEMS, Client, ToolProblem
+from .ha import HA_PROBLEMS, HomeAssistant
 from .settings import Settings, Store
 
 _LOGGER = logging.getLogger(__name__)
-PROBLEMS = (aiohttp.ClientError, TimeoutError)
 NAME = "t3-home-assistant-app"
 """What it is called in T3 Code on the machine."""
 PORT = 10401
 VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+"""Of MCP, the newest first."""
 MOST = 100
+"""Entities in one call."""
 SWITCH = {"turn_on", "turn_off", "toggle"}
 ONLY = {
     "homeassistant": SWITCH,
@@ -108,10 +107,9 @@ class Home:
         """The app's sign-in at a machine, by its id."""
         self.problem = ""
         self._store = store
-        saved = store.load({})
-        self._saved: dict[str, Any] = {"token": "", "machine": "", "leave": []}
-        self._saved.update(saved if isinstance(saved, dict) else {})
-        """``leave``: machines that still have to be told it is over."""
+        self._saved = store.load_dict(token="", machine="", leave=[])
+        """``token``: what agents sign in with. ``machine``: where they are. ``leave``: machines that still have to be
+        told it is over."""
         self._host, self._port = host, port
         self._runner: web.AppRunner | None = None
         self._checked = ""
@@ -126,7 +124,7 @@ class Home:
 
     # -------------------------------------------------------------- on, off
 
-    async def look(self) -> None:
+    async def apply_settings(self) -> None:
         """Make it as the settings say. Called again and again, so what fails now is done later."""
         async with self._lock:
             wanted = self.settings.machine if self.settings.control else ""
@@ -147,7 +145,7 @@ class Home:
                 await self._serve()
                 await self._register(wanted)
                 self.problem = ""
-            except (ToolProblem, RuntimeProblem, OSError, *PROBLEMS) as err:
+            except (*T3_PROBLEMS, *HA_PROBLEMS, OSError) as err:
                 self.problem = str(err) or "Home Assistant does not answer."
                 _LOGGER.info("Agents can't control the home yet: %s", self.problem)
 
@@ -157,7 +155,7 @@ class Home:
             try:
                 if client is not None:
                     await client.call("t3_mcp_server_update", {"name": NAME, "server": None}, timeout=10)
-            except (ToolProblem, RuntimeProblem) as err:
+            except T3_PROBLEMS as err:
                 # The sign-in it had is worthless already.
                 _LOGGER.info("Could not remove the home from a machine yet: %s", err)
                 continue
@@ -167,9 +165,9 @@ class Home:
     async def _serve(self) -> None:
         if self._runner:
             return
-        made = web.Application(client_max_size=256 * 1024)
-        made.router.add_route("*", "/mcp", self.handle)
-        runner = web.AppRunner(made, shutdown_timeout=2)
+        server = web.Application(client_max_size=256 * 1024)
+        server.router.add_route("*", "/mcp", self.handle)
+        runner = web.AppRunner(server, shutdown_timeout=2)
         await runner.setup()
         try:
             await web.TCPSite(runner, self._host, self._port).start()
@@ -208,28 +206,32 @@ class Home:
         try:
             message = await request.json()
             method, number = message["method"], message.get("id")
-            params = message.get("params") or {}
             if number is None:
-                return web.Response(status=202)
-            if method == "initialize":
-                asked = params.get("protocolVersion")
-                result: dict[str, Any] = {
-                    "protocolVersion": asked if asked in VERSIONS else VERSIONS[0],
-                    "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "Home Assistant", "version": "1"},
-                }
-            elif method == "ping":
-                result = {}
-            elif method == "tools/list":
-                result = {"tools": TOOLS}
-            elif method == "tools/call":
-                result = await self._call(params["name"], params.get("arguments") or {})
-            else:
-                error = {"code": -32601, "message": "Unknown method"}
-                return web.json_response({"jsonrpc": "2.0", "id": number, "error": error})
+                return web.Response(status=202)  # A notification: nothing to answer.
+            result = await self._answer(method, message.get("params") or {})
         except (ValueError, KeyError, TypeError, AttributeError):
             return web.json_response({"error": "Not a valid request."}, status=400)
+        if result is None:
+            error = {"code": -32601, "message": "Unknown method"}
+            return web.json_response({"jsonrpc": "2.0", "id": number, "error": error})
         return web.json_response({"jsonrpc": "2.0", "id": number, "result": result})
+
+    async def _answer(self, method: str, params: dict[str, Any]) -> dict[str, Any] | None:
+        """The result of one of MCP's methods. None: there is no such method here."""
+        if method == "initialize":
+            asked = params.get("protocolVersion")
+            return {
+                "protocolVersion": asked if asked in VERSIONS else VERSIONS[0],
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "Home Assistant", "version": "1"},
+            }
+        if method == "ping":
+            return {}
+        if method == "tools/list":
+            return {"tools": TOOLS}
+        if method == "tools/call":
+            return await self._call(params["name"], params.get("arguments") or {})
+        return None
 
     async def _call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -241,7 +243,7 @@ class Home:
                 found = await self.act(arguments.get("action"), arguments.get("entities"), arguments.get("data"))
             else:
                 raise Refused(f"There is no tool {tool}.")
-        except (Refused, *PROBLEMS) as err:
+        except (Refused, *HA_PROBLEMS) as err:
             text = str(err) if isinstance(err, Refused) else f"Home Assistant did not do it: {err or 'too slow'}"
             return {"content": [{"type": "text", "text": text}], "isError": True}
         return {"content": [{"type": "text", "text": json.dumps(found, ensure_ascii=False)}]}
@@ -250,7 +252,7 @@ class Home:
 
     async def find(self, search: str, domain: str) -> dict[str, Any]:
         exposed = await self.ha.exposed()
-        areas = await self._places()
+        areas = await self._areas_by_entity()
         words = search.lower().split()
         found = []
         for one in await self.ha.states():
@@ -267,7 +269,7 @@ class Home:
             answer["note"] = "Nothing found. Only entities the user exposes to voice assistants are here."
         return answer
 
-    async def _places(self) -> dict[str, str]:
+    async def _areas_by_entity(self) -> dict[str, str]:
         at, known = self._areas
         if time.time() - at > 300:
             known = await self.ha.areas()
@@ -280,6 +282,7 @@ class Home:
         return [{k: one.get(k) for k in keep} for one in await self.ha.states() if one["entity_id"] in wanted]
 
     async def _allowed(self, entities: Any) -> list[str]:
+        """The entities an agent named, when it may use all of them."""
         if not isinstance(entities, list) or not entities or not all(isinstance(one, str) for one in entities):
             raise Refused("Give a list of entity ids.")
         exposed = await self.ha.exposed()
@@ -288,6 +291,7 @@ class Home:
         return entities
 
     async def act(self, action: Any, entities: Any, data: Any = None) -> list[dict[str, Any]]:
+        """Run an action on these entities only. Returns their states after it."""
         if not isinstance(action, str) or not re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", action):
             raise Refused("An action looks like light.turn_on.")
         if not isinstance(data, dict | None):
@@ -301,12 +305,7 @@ class Home:
             raise Refused(f"{action} only works on {domain} entities.")
         if TARGETS & set(data):
             raise Refused("Name what it is for in entities, not in data.")
-        # Some actions take more entities in their fields, such as media_player.join.
-        named = {name for text in strings(data) for name in re.findall(r"[a-z0-9_]+\.[a-z0-9_]+", text.lower())}
-        if named:
-            known = {one["entity_id"] for one in await self.ha.states()}
-            if hidden := (named & known) - await self.ha.exposed():
-                raise Refused(f"Not exposed to voice assistants by the user: {', '.join(sorted(hidden))}")
+        await self._check_data(data)
         _LOGGER.info("An agent runs %s on %s", action, ", ".join(entities))
         await self.ha.act(action, {**data, "entity_id": entities})
         await asyncio.sleep(1)
@@ -315,3 +314,12 @@ class Home:
             for one in await self.ha.states()
             if one["entity_id"] in entities
         ]
+
+    async def _check_data(self, data: dict[str, Any]) -> None:
+        """Some actions take more entities in their fields, such as media_player.join. Those must be exposed too."""
+        named = {name for text in strings(data) for name in re.findall(r"[a-z0-9_]+\.[a-z0-9_]+", text.lower())}
+        if not named:
+            return
+        known = {one["entity_id"] for one in await self.ha.states()}
+        if hidden := (named & known) - await self.ha.exposed():
+            raise Refused(f"Not exposed to voice assistants by the user: {', '.join(sorted(hidden))}")

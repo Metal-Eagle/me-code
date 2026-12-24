@@ -35,11 +35,15 @@ versions in the npm registry. Your settings and the link stay in the app's own s
 uv venv --python 3.13
 uv pip install -r t3_home_assistant_app/requirements.txt -r requirements-dev.txt
 .venv/bin/python -m pytest
-.venv/bin/ruff check . && .venv/bin/ruff format --check .
+.venv/bin/ruff check . && .venv/bin/ruff format .
+npx prettier@3.6.2 --write "t3_home_assistant_app/t3ha/static/*.{js,css}"
 cd t3_home_assistant_app && ../.venv/bin/python -m t3ha --data ../data --local
 ```
 
 Then open <http://127.0.0.1:8099>. `--local` lets only your own machine open the page.
+
+[AGENTS.md](AGENTS.md) has the map of the code: what is where, how the parts work together, and what to look out for.
+It is for people as much as for agents.
 
 ## License
 

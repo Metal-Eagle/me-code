@@ -1,187 +1,423 @@
 "use strict";
-const $ = (id) => document.getElementById(id);
-const conversation = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
-const STATES = { starting: "T3 Code is starting. The first time it is downloaded, which can take a few minutes.", updating: "T3 Code is being updated.", running: "T3 Code is running.", problem: "T3 Code is not running." };
-const TASKS = { running: "Working", question: "Has a question", approval: "Needs approval in T3 Code", completed: "Done", failed: "Failed", interrupted: "Stopped", cancelled: "Stopped", rolled_back: "Undone", lost: "Lost track" };
-const ACCESS = { "auto": "asks before risky actions", "auto-accept-edits": "edits files, asks before commands", "approval-required": "asks before every change", "full-access": "never asks", "read-only": "can only read" };
-const PLAIN = ["project", "effort", "speaker", "tts", "presence", "ask_satellite", "control_address", "quiet_from", "quiet_to"];
-const SWITCHES = ["auto_update", "ask_aloud", "ask_phone", "summary", "integration", "entities", "control"];
-let settings = null, choices = { providers: [] }, relinking = false, accessChosen = false, chosenFor = null, lastProblem = "";
+// The app's settings page. Most fields have the id of the setting they change (see settings.py), and are listed here
+// by kind. Every change is saved at once, like T3 Code does it.
+
+const TEXT_SETTINGS = [
+  "project",
+  "effort",
+  "speaker",
+  "tts",
+  "presence",
+  "ask_satellite",
+  "control_address",
+  "quiet_from",
+  "quiet_to",
+];
+const NUMBER_SETTINGS = ["reply_seconds", "ask_again"];
+const SWITCH_SETTINGS = ["auto_update", "ask_aloud", "ask_phone", "summary", "integration", "entities", "control"];
+const LIST_SETTINGS = ["notify", "ask_projects"];
+
+const TASK_STATUS = {
+  running: "Working",
+  question: "Has a question",
+  approval: "Needs approval in T3 Code",
+  completed: "Done",
+  failed: "Failed",
+  interrupted: "Stopped",
+  cancelled: "Stopped",
+  rolled_back: "Undone",
+  lost: "Lost track",
+};
+const LINK_STATUS = { reachable: "Connected.", expired: "Has to be connected again." };
+const ACCESS = {
+  auto: "asks before risky actions",
+  "auto-accept-edits": "edits files, asks before commands",
+  "approval-required": "asks before every change",
+  "full-access": "never asks",
+  "read-only": "can only read",
+};
+
+/** The settings as they are saved, and what there is to choose from. */
+let settings = null;
+let choices = { providers: [] };
+/** For which state of the machine `choices` was asked. Another one, or null, asks again. */
+let choicesFor = null;
+/** The user wants to connect again, so the form shows although there is a link. */
+let relinking = false;
+let accessShown = false;
+let lastProblem = "";
+
+/** The first state came with the page, and the choices are on their way before anything is drawn. */
+let earlyState = firstState();
+let earlyChoices = api("choices");
+earlyChoices.catch(() => {}); // Whoever waits for it gets the error.
+
+// ------------------------------------------------------------------ helpers
 
 async function api(name, data) {
-  const answer = await fetch(`api/${name}`, data === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  const post = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) };
+  const answer = await fetch(`api/${name}`, data === undefined ? {} : post);
   const body = await answer.json().catch(() => ({ error: `Error ${answer.status}` }));
   if (!answer.ok) throw new Error(body.error || `Error ${answer.status}`);
   return body;
 }
 
-function problem(text) { $("problem").textContent = text || ""; $("problem").hidden = !text; }
-
-async function during(button, work) {
-  button.disabled = true;
-  problem("");
-  try { await work(); } catch (error) { problem(error.message); } finally { button.disabled = false; }
+/** Puts a text in an element, and hides the element when there is none. */
+function showText(id, text) {
+  $(id).textContent = text || "";
+  $(id).hidden = !text;
 }
 
-function fill(select, items, value) {
+const showProblem = (text) => showText("problem", text);
+
+/** Does the work of a button, which can't be pressed again meanwhile. */
+async function during(button, work) {
+  button.disabled = true;
+  showProblem("");
+  try {
+    await work();
+  } catch (error) {
+    showProblem(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+/** Fills a menu with { id, name } items, after its own first option. A value that is gone stays in it. */
+function fillMenu(select, items, value) {
   const wanted = [...items];
-  if (value && ![...select.options].slice(0, 1).concat(items.map((item) => ({ value: item.id }))).some((o) => o.value === value)) wanted.push({ id: value, name: `${value} (not found now)` });
+  const known = [select.options[0]?.value, ...items.map((item) => item.id)];
+  if (value && !known.includes(value)) wanted.push({ id: value, name: `${value} (not found now)` });
   const now = [...select.options].slice(1);
-  if (now.length !== wanted.length || now.some((o, i) => o.value !== wanted[i].id || o.text !== wanted[i].name)) {
+  const same =
+    now.length === wanted.length &&
+    now.every((option, i) => option.value === wanted[i].id && option.text === wanted[i].name);
+  if (!same) {
     now.forEach((option) => option.remove());
     for (const item of wanted) select.add(new Option(item.name, item.id));
   }
   select.value = value;
 }
 
-function modelKey(provider, model) { return provider && model ? JSON.stringify([provider, model]) : ""; }
-
-function efforts(value) {
-  const [provider, model] = $("model").value ? JSON.parse($("model").value) : [];
-  const found = choices.providers.find((p) => p.id === provider)?.models.find((m) => m.id === model);
-  fill($("effort"), (found?.efforts || []).map((e) => ({ id: e, name: e })), found?.efforts.includes(value) ? value : "");
+/** Fills a menu in which more than one can be chosen. What was chosen but is gone stays, so it can be turned off. */
+function fillList(name, items, nameOfGone) {
+  const chosen = settings[name];
+  const gone = chosen.filter((id) => !items.some((item) => item.id === id)).map((id) => ({ id, name: nameOfGone(id) }));
+  const options = [...items, ...gone].map((item) => new Option(item.name, item.id, false, chosen.includes(item.id)));
+  $(name).replaceChildren(...options);
 }
+
+/** A model is chosen together with its provider, so the menu's value has both. */
+const modelValue = (provider, model) => (provider && model ? JSON.stringify([provider, model]) : "");
+const chosenModel = () => ($("model").value ? JSON.parse($("model").value) : ["", ""]);
 
 const notifyName = (id) => id.replace(/^notify\./, "").replaceAll("_", " ");
 
-/** More than one can be chosen. What was chosen but is gone stays in it, so it can be turned off. */
-function several(name, items, nameless) {
-  const gone = settings[name].filter((id) => !items.some((item) => item.id === id)).map((id) => ({ id, name: nameless(id) }));
-  $(name).replaceChildren(...[...items, ...gone].map((item) => new Option(item.name, item.id, false, settings[name].includes(item.id))));
+// ------------------------------------------------------------- the settings
+
+function showEfforts(value) {
+  const [providerId, modelId] = chosenModel();
+  const provider = choices.providers.find((one) => one.id === providerId);
+  const efforts = provider?.models.find((one) => one.id === modelId)?.efforts || [];
+  fillMenu(
+    $("effort"),
+    efforts.map((effort) => ({ id: effort, name: effort })),
+    efforts.includes(value) ? value : "",
+  );
 }
 
 function showSettings() {
-  fill($("project"), choices.projects || [], settings.project);
-  fill($("model"), choices.providers.flatMap((p) => p.models.map((m) => ({ id: modelKey(p.id, m.id), name: `${m.name} (${p.name})` }))), modelKey(settings.provider, settings.model));
-  efforts(settings.effort);
-  fill($("speaker"), choices.entities?.media_player || [], settings.speaker);
-  fill($("tts"), choices.entities?.tts || [], settings.tts);
-  fill($("presence"), choices.entities?.presence || [], settings.presence);
-  for (const name of ["control_address", "quiet_from", "quiet_to", "reply_seconds", "ask_again"]) $(name).value = settings[name];
-  fill($("ask_satellite"), choices.entities?.assist_satellite || [], settings.ask_satellite);
-  for (const name of SWITCHES) $(name).checked = settings[name];
-  const known = ["stable", "nightly"].includes(settings.channel);
-  $("channel").value = known ? settings.channel : "exact";
-  $("exact").value = known ? "" : settings.channel;
-  $("exact-label").hidden = known;
-  several("notify", (choices.notify || []).map((id) => ({ id, name: notifyName(id) })), notifyName);
-  several("ask_projects", choices.projects || [], () => "A project that is not found now");
+  const { projects = [], providers, entities = {}, notify = [] } = choices;
+  const models = providers.flatMap((provider) =>
+    provider.models.map((model) => ({
+      id: modelValue(provider.id, model.id),
+      name: `${model.name} (${provider.name})`,
+    })),
+  );
+  fillMenu($("project"), projects, settings.project);
+  fillMenu($("model"), models, modelValue(settings.provider, settings.model));
+  showEfforts(settings.effort);
+  fillMenu($("speaker"), entities.media_player || [], settings.speaker);
+  fillMenu($("tts"), entities.tts || [], settings.tts);
+  fillMenu($("presence"), entities.presence || [], settings.presence);
+  fillMenu($("ask_satellite"), entities.assist_satellite || [], settings.ask_satellite);
+  fillList(
+    "notify",
+    notify.map((id) => ({ id, name: notifyName(id) })),
+    notifyName,
+  );
+  fillList("ask_projects", projects, () => "A project that is not found now");
+  for (const name of ["control_address", "quiet_from", "quiet_to", ...NUMBER_SETTINGS]) $(name).value = settings[name];
+  for (const name of SWITCH_SETTINGS) $(name).checked = settings[name];
+
+  const isChannel = ["stable", "nightly"].includes(settings.channel);
+  $("channel").value = isChannel ? settings.channel : "exact";
+  $("exact").value = isChannel ? "" : settings.channel;
+  $("exact-label").hidden = isChannel;
 }
 
-/** What the page needs first: the state came with it, and the choices are on their way before anything is drawn. */
-let first = JSON.parse(document.body.dataset.state), early = api("choices");
-early.catch(() => {});
+let saving = Promise.resolve();
+
+/** One after the other, or a quick second choice could arrive before the first. */
+function save(change) {
+  saving = saving.then(async () => {
+    showProblem("");
+    $("saved").textContent = "";
+    try {
+      await api("settings", change);
+      settings = { ...settings, ...change };
+      $("saved").textContent = "Saved";
+    } catch (error) {
+      showProblem(error.message);
+    }
+  });
+}
+
+// ------------------------------------------------- how things are right now
+
+function showApp(state) {
+  $("app-version").textContent = `Version ${state.version}`;
+  showText("status", state.state === "running" ? "" : NOT_READY[state.state] || state.state);
+  if (state.problem !== lastProblem) {
+    lastProblem = state.problem;
+    showProblem(state.problem);
+  }
+  $("t3-version").textContent = versionText(state);
+}
+
+function versionText({ t3, newest, ahead }) {
+  if (!t3) return "Not running";
+  if (!newest || newest === t3) return `Version ${t3}`;
+  if (!ahead) return `Version ${t3}. Available: ${newest}`;
+  return `Version ${t3}, newer than this channel has (${newest}). It switches when the channel catches up.`;
+}
+
+function showMachine(state) {
+  const { linked, link, links } = state;
+  // Whether T3 Code's page shows its projects and threads.
+  const inT3Code = state.shown.includes(state.machine);
+  const showForm = !linked || !inT3Code || relinking;
+
+  $("machine-choice").hidden = links.length < 2 && (linked || !links.length);
+  if (document.activeElement !== $("machine-id")) fillMenu($("machine-id"), links, state.machine);
+
+  $("linked").hidden = !linked;
+  if (linked) {
+    $("machine").textContent = link?.label || "Linked machine";
+    $("link-detail").textContent = link
+      ? `${LINK_STATUS[link.status] || "Does not answer now."} A voice task there ${ACCESS[link.access] || link.access}.`
+      : "Not checked yet.";
+  }
+
+  $("link").hidden = !showForm;
+  $("relink").hidden = showForm && !relinking;
+  $("link-help-start").textContent =
+    linked && !inT3Code ? "Its projects are not in T3 Code here yet. To show them, run" : "Run";
+  if (linked && link && !accessShown) {
+    accessShown = true;
+    $("access").value = link.access;
+  }
+}
+
+function showSections(state) {
+  for (const id of ["tasks-section", "questions-section", "agents-section", "control-section"]) {
+    $(id).hidden = !state.linked;
+  }
+  const signedIn = state.shown.includes(state.machine);
+  const noThreads = signedIn
+    ? `Can't see your threads now: ${state.questions}`
+    : "To see your threads, connect your machine again with “Show projects and threads” on.";
+  showText("questions-problem", state.questions && noThreads);
+
+  const { status, problem } = state.integration;
+  showText("integration-problem", problem && `Not working yet: ${problem}`);
+  $("integration-restart").hidden = status !== "restart";
+  $("integration-add").hidden = status !== "add";
+  showText("control-problem", state.home && `Not working yet: ${state.home}`);
+}
+
+function showTasks(tasks) {
+  $("recent").hidden = !tasks.length;
+  const rows = tasks.map((task) => {
+    const row = document.createElement("li");
+    const title = document.createElement("span");
+    const status = document.createElement("span");
+    title.textContent = task.title;
+    status.textContent = TASK_STATUS[task.status] || task.status;
+    row.append(title, status);
+    return row;
+  });
+  $("tasks").replaceChildren(...rows);
+}
+
+/** The choices take longer to get, so only when they can be others. */
+async function refreshChoices(state) {
+  const wanted = `${state.state === "running"}/${state.linked}/${state.link?.label}`;
+  if (choicesFor === wanted) return;
+  choicesFor = wanted;
+  settings = state.settings;
+  const asked = earlyChoices || api("choices");
+  earlyChoices = null;
+  try {
+    choices = { providers: [], ...(await asked) };
+  } catch (error) {
+    choicesFor = null; // Try again at the next look.
+    throw error;
+  }
+  showSettings();
+  if (choices.error) showProblem(choices.error);
+}
 
 async function refresh() {
-  const now = first || await api("state");
-  first = null;
-  $("machine-choice").hidden = now.links.length < 2 && (now.linked || !now.links.length);
-  if (document.activeElement !== $("machine-id")) fill($("machine-id"), now.links, now.machine);
-  $("app-version").textContent = `Version ${now.version}`;
-  $("status").textContent = STATES[now.state] || now.state; $("status").hidden = now.state === "running";
-  if (now.problem !== lastProblem) problem(lastProblem = now.problem);
-  $("linked").hidden = !now.linked;
-  const shown = now.shown.includes(now.machine), form = !now.linked || !shown || relinking;
-  $("link").hidden = !form;
-  $("link-help").firstElementChild.firstChild.textContent = now.linked && !shown ? "Its projects are not in T3 Code here yet. To show them, run " : "Run ";
-  $("relink").hidden = form && !relinking;
-  if (now.linked && now.link && !accessChosen) { accessChosen = true; $("access").value = now.link.access; }
-  $("tasks-section").hidden = !now.linked;
-  $("questions-section").hidden = !now.linked;
-  $("questions-problem").textContent = !now.questions ? "" : shown ? `Can't see your threads now: ${now.questions}` : "To see your threads, connect your machine again with “Show projects and threads” on.";
-  $("questions-problem").hidden = !now.questions;
-  for (const id of ["agents-section", "control-section"]) $(id).hidden = !now.linked;
-  $("integration-problem").textContent = now.integration.problem ? `Not working yet: ${now.integration.problem}` : ""; $("integration-problem").hidden = !now.integration.problem;
-  $("integration-restart").hidden = now.integration.status !== "restart"; $("integration-add").hidden = now.integration.status !== "add";
-  $("control-problem").textContent = now.home ? `Not working yet: ${now.home}` : ""; $("control-problem").hidden = !now.home;
-  $("recent").hidden = !now.tasks.length;
-  if (now.linked) {
-    $("machine").textContent = now.link?.label || "Linked machine";
-    const reach = !now.link ? "Not checked yet." : now.link.status === "reachable" ? "Connected." : now.link.status === "expired" ? "Has to be connected again." : "Does not answer now.";
-    $("link-detail").textContent = now.link ? `${reach} A voice task there ${ACCESS[now.link.access] || now.link.access}.` : reach;
-  }
-  $("t3-version").textContent = now.t3 ? `Version ${now.t3}${now.newest && now.newest !== now.t3 ? (now.ahead ? `, newer than this channel has (${now.newest}). It switches when the channel catches up.` : `. Available: ${now.newest}`) : ""}` : "Not running";
-  $("tasks").replaceChildren(...now.tasks.map((task) => {
-    const row = document.createElement("li"), title = document.createElement("span"), state = document.createElement("span");
-    title.textContent = task.title; state.textContent = TASKS[task.status] || task.status;
-    row.append(title, state);
-    return row;
-  }));
-  const wanted = `${now.state === "running"}/${now.linked}/${now.link?.label}`;
-  if (chosenFor !== wanted) {
-    chosenFor = wanted;
-    settings = now.settings;
-    const asked = early || api("choices");
-    early = null;
-    choices = { providers: [], ...(await asked) };
-    showSettings();
-    if (choices.error) problem(choices.error);
-  }
+  const state = earlyState || (await api("state"));
+  earlyState = null;
+  showApp(state);
+  showMachine(state);
+  showSections(state);
+  showTasks(state.tasks);
+  await refreshChoices(state);
 }
+
+// ------------------------------------------------------ connecting a machine
 
 $("link").addEventListener("submit", (event) => {
   event.preventDefault();
   during(event.submitter, async () => {
-    await api("link", { address: $("address").value, code: $("code").value, access: $("access").value, show: $("show").checked });
-    $("address").value = $("code").value = "";
-    relinking = false; chosenFor = null;
+    await api("link", {
+      address: $("address").value,
+      code: $("code").value,
+      access: $("access").value,
+      show: $("show").checked,
+    });
+    $("address").value = "";
+    $("code").value = "";
+    relinking = false;
+    choicesFor = null;
     await refresh();
   });
 });
-$("access").addEventListener("change", () => { $("full-warning").hidden = $("access").value !== "full-access"; });
-$("relink").addEventListener("click", () => { relinking = !relinking; refresh().then(() => { if (relinking) $("address").focus(); }).catch((error) => problem(error.message)); });
-$("machine-id").addEventListener("change", (event) => {
-  if (event.target.value) during(event.target, async () => { await api("machine", { id: event.target.value }); event.target.blur(); await refresh(); });
+
+$("access").addEventListener("change", () => {
+  $("full-warning").hidden = $("access").value !== "full-access";
 });
-$("unlink").addEventListener("click", (event) => {
-  if (confirm("Remove the link? Tasks that are running go on there, but you get no news about them here.\n\nTo end the sign-in there too, remove “T3 Home Assistant App” on that machine, in T3 Code under Settings > Sharing & access.")) during(event.target, async () => { await api("unlink", {}); chosenFor = null; await refresh(); });
+
+$("relink").addEventListener("click", async () => {
+  relinking = !relinking;
+  try {
+    await refresh();
+    if (relinking) $("address").focus();
+  } catch (error) {
+    showProblem(error.message);
+  }
 });
+
+$("machine-id").addEventListener("change", ({ target }) => {
+  if (!target.value) return;
+  during(target, async () => {
+    await api("machine", { id: target.value });
+    target.blur();
+    await refresh();
+  });
+});
+
+$("unlink").addEventListener("click", ({ target }) => {
+  const sure = confirm(
+    "Remove the link? Tasks that are running go on there, but you get no news about them here.\n\n" +
+      "To end the sign-in there too, remove “T3 Home Assistant App” on that machine, in T3 Code under " +
+      "Settings > Sharing & access.",
+  );
+  if (!sure) return;
+  during(target, async () => {
+    await api("unlink", {});
+    choicesFor = null;
+    await refresh();
+  });
+});
+
+// --------------------------------------------------------- changing settings
+
+for (const name of TEXT_SETTINGS) $(name).addEventListener("change", () => save({ [name]: $(name).value }));
+for (const name of NUMBER_SETTINGS) $(name).addEventListener("change", () => save({ [name]: Number($(name).value) }));
+for (const name of SWITCH_SETTINGS) $(name).addEventListener("change", () => save({ [name]: $(name).checked }));
+for (const name of LIST_SETTINGS) {
+  $(name).addEventListener("change", () =>
+    save({ [name]: [...$(name).selectedOptions].map((option) => option.value) }),
+  );
+}
+
+// The app then copies the integration, which decides what the page says next.
+$("integration").addEventListener("change", () => setTimeout(() => refresh().catch(() => {}), 1500));
+
+$("model").addEventListener("change", () => {
+  showEfforts("");
+  const [provider, model] = chosenModel();
+  save({ provider, model, effort: "" });
+});
+
+$("channel").addEventListener("change", () => {
+  const channel = $("channel").value;
+  $("exact-label").hidden = channel !== "exact";
+  if (channel === "exact") $("exact").focus();
+  else save({ channel });
+});
+$("exact").addEventListener("change", () => save({ channel: $("exact").value.trim() }));
+
+// ------------------------------------------------------------- other buttons
+
+/** Keeps what is tried here together, as one conversation. */
+const conversation = Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) =>
+  byte.toString(16).padStart(2, "0"),
+).join("");
+
 $("try").addEventListener("submit", (event) => {
   event.preventDefault();
   $("answer").textContent = "…";
   during(event.submitter, async () => {
     try {
-      $("answer").textContent = (await api("ask", { text: $("say").value, conversation, language: document.documentElement.lang })).text;
+      const said = { text: $("say").value, conversation, language: document.documentElement.lang };
+      $("answer").textContent = (await api("ask", said)).text;
       $("say").value = "";
-    } catch (error) { $("answer").textContent = ""; throw error; }
+    } catch (error) {
+      $("answer").textContent = "";
+      throw error;
+    }
     await refresh();
   });
 });
-/** Every choice is saved at once, like T3 Code does it. */
-let saving = Promise.resolve();
-function save(change) {
-  // One after the other, or a quick second choice could arrive before the first.
-  return saving = saving.then(async () => {
-    problem("");
-    $("saved").textContent = "";
-    try { await api("settings", change); settings = { ...settings, ...change }; $("saved").textContent = "Saved"; } catch (error) { problem(error.message); }
+
+$("restart").addEventListener("click", ({ target }) => {
+  const sure = confirm("Restart Home Assistant now?\n\nYour automations and dashboards don't work for a minute or so.");
+  if (!sure) return;
+  during(target, async () => {
+    await api("restart", {});
+    $("saved").textContent = "Home Assistant restarts";
+  });
+});
+
+$("update").addEventListener("click", ({ target }) =>
+  during(target, async () => {
+    await api("update", {});
+    await refresh();
+  }),
+);
+
+/** Only there when this page is shown inside T3 Code, see t3.js. */
+const closeSettings = window.parent !== window && window.parent.__t3?.closeSettings;
+$("close").hidden = !closeSettings;
+if (closeSettings) {
+  $("close").addEventListener("click", () => closeSettings());
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeSettings();
   });
 }
-for (const name of PLAIN) $(name).addEventListener("change", () => save({ [name]: $(name).value }));
-for (const name of ["reply_seconds", "ask_again"]) $(name).addEventListener("change", () => save({ [name]: Number($(name).value) }));
-for (const name of SWITCHES) $(name).addEventListener("change", () => save({ [name]: $(name).checked }));
-$("integration").addEventListener("change", () => setTimeout(() => refresh().catch(() => {}), 1500));
-for (const name of ["notify", "ask_projects"]) $(name).addEventListener("change", () => save({ [name]: [...$(name).selectedOptions].map((option) => option.value) }));
-$("model").addEventListener("change", () => {
-  efforts("");
-  const [provider, model] = $("model").value ? JSON.parse($("model").value) : ["", ""];
-  save({ provider, model, effort: "" });
-});
-$("channel").addEventListener("change", () => {
-  const exact = $("channel").value === "exact";
-  $("exact-label").hidden = !exact;
-  if (exact) $("exact").focus(); else save({ channel: $("channel").value });
-});
-$("exact").addEventListener("change", () => save({ channel: $("exact").value.trim() }));
-$("restart").addEventListener("click", (event) => {
-  if (confirm("Restart Home Assistant now?\n\nYour automations and dashboards don't work for a minute or so.")) during(event.target, async () => { await api("restart", {}); $("saved").textContent = "Home Assistant restarts"; });
-});
-$("update").addEventListener("click", (event) => during(event.target, async () => { await api("update", {}); await refresh(); }));
 
-const inside = window.parent !== window && window.parent.__t3?.closeSettings;
-$("close").hidden = !inside;
-$("close").addEventListener("click", () => inside());
-if (inside) document.addEventListener("keydown", (event) => { if (event.key === "Escape") inside(); });
+// -------------------------------------------------------------------- start
 
-refresh().catch((error) => problem(error.message));
-setInterval(() => refresh().catch(() => { $("status").textContent = "The app does not answer."; }), 5000);
+refresh().catch((error) => showProblem(error.message));
+setInterval(async () => {
+  try {
+    await refresh();
+  } catch {
+    showText("status", "The app does not answer.");
+  }
+}, 5000);

@@ -237,6 +237,13 @@ class Runtime:
             raise RuntimeProblem(scrub(plain_error(text)))
         return text
 
+    async def pairing_code(self) -> str:
+        """A one-time code to sign in to this server with."""
+        code = re.search(r"token=([\w-]+)", await self.command("pair"))
+        if code is None:
+            raise RuntimeProblem("T3 Code gave no sign-in code.")
+        return code[1]
+
     async def _read(self, process: asyncio.subprocess.Process) -> None:
         assert process.stdout is not None
         async for raw in process.stdout:

@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 import aiohttp
 
 _LOGGER = logging.getLogger(__name__)
+HA_PROBLEMS = (aiohttp.ClientError, TimeoutError)
+"""What the calls here raise when Home Assistant refuses, is away or is too slow."""
 
 
 class HomeAssistant:
@@ -46,7 +48,7 @@ class HomeAssistant:
     async def state(self, entity: str) -> str | None:
         try:
             return (await self._request("GET", f"/core/api/states/{entity}")).get("state")
-        except (aiohttp.ClientError, TimeoutError):
+        except HA_PROBLEMS:
             return None
 
     async def services(self) -> dict[str, list[str]]:

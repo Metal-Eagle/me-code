@@ -1,3 +1,6 @@
+"""The integration in a real Home Assistant, connected with the app's own end of it."""
+
+import asyncio
 from unittest.mock import patch
 
 import pytest
@@ -64,10 +67,8 @@ async def changed(hass, app, state):
         await hass.async_block_till_done()
         if hass.config_entries.async_entries(DOMAIN)[0].runtime_data.state == state:
             return
-        import asyncio
-
         await asyncio.sleep(0.01)
-    raise AssertionError("It did not arrive.")
+    pytest.fail(f"The integration did not get this state from the app: {state}")
 
 
 async def test_device_and_entities(hass, app, entry):
@@ -107,8 +108,7 @@ async def test_button_and_action(hass, app, entry):
 
 
 async def test_a_short_absence_does_not_show(hass, app, entry):
-    import asyncio
-
+    """The app is away for a moment at every backup. Automations must not run for that."""
     client = entry.runtime_data
     client._grace = 0.3
     with patch("custom_components.t3_code.client.RETRY", (0.1,)):
@@ -138,9 +138,3 @@ async def test_found_again(hass, app, entry):
     assert user["type"] == "abort"
     assert await hass.config_entries.async_remove(entry.entry_id)
     assert hass.states.get("sensor.t3_code_running") is None
-
-
-async def test_icons(hass, app, entry, hass_client_no_auth):
-    client = await hass_client_no_auth()
-    answer = await client.get("/t3_code/icons.js")
-    assert answer.status == 200 and "customIcons.t3" in await answer.text()

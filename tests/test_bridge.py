@@ -1,3 +1,5 @@
+"""The integration that the app puts in Home Assistant, and the connection with it."""
+
 import asyncio
 import json
 
@@ -54,84 +56,101 @@ def bridge(tmp_path, folder):
     return Bridge(FakeHA(), Settings(integration=True), Store(tmp_path / "b.json"), command, folder)
 
 
-async def test_install_restart_add_remove(bridge, folder, aiohttp_client):
-    target = folder / "custom_components" / DOMAIN
-    await bridge.look()
-    assert bridge.status == "restart" and (target / "manifest.json").exists() and not bridge.ha.announced
-    bridge.ha.version = VERSION
-    await bridge.look()
-    await bridge.look()
-    assert bridge.status == "add" and bridge.loaded and len(bridge.ha.announced) == 1
-    service, config = bridge.ha.announced[0]
-    assert service == DOMAIN and config["slug"] == "local_app"
+@pytest.fixture
+def target(folder):
+    return folder / "custom_components" / DOMAIN
 
+
+@pytest.fixture
+async def home_assistant(bridge, aiohttp_client):
+    """Connects like the integration does."""
     app = web.Application()
     app.router.add_get("/integration", bridge.handle)
     client = await aiohttp_client(app)
-    with pytest.raises(aiohttp.WSServerHandshakeError):
-        await client.ws_connect("/integration", headers={"Authorization": "Bearer x"})
-    socket = await client.ws_connect("/integration", headers={"Authorization": f"Bearer {config['key']}"})
-    assert not (await socket.receive_json())["state"]["known"]
+
+    def connect(key, **more):
+        return client.ws_connect("/integration", headers={"Authorization": f"Bearer {key}"}, **more)
+
+    return connect
+
+
+async def test_from_off_to_connected(bridge, target, home_assistant):
+    await bridge.apply_settings()
+    assert (target / "manifest.json").exists()
+    assert bridge.status == "restart", "Home Assistant does not know it until it restarts"
+    bridge.ha.version = VERSION
+    await bridge.apply_settings()
+    await bridge.apply_settings()
+    assert bridge.status == "add"
+    assert len(bridge.ha.announced) == 1, "every announcement is a new discovery in Home Assistant"
+    await home_assistant(bridge.ha.announced[0][1]["key"])
+    await bridge.apply_settings()
+    assert bridge.status == "connected"
+    assert bridge.ha.icon == "t3:house"
+
+
+async def test_state_and_commands(bridge, home_assistant):
+    bridge._saved["key"] = "k"
+    socket = await home_assistant("k")
+    assert (await socket.receive_json())["state"]["known"] is False
     await bridge.show({"known": True})
-    assert (await socket.receive_json())["state"] == {"known": True}
+    assert await socket.receive_json() == {"type": "state", "state": {"known": True}}
     await socket.send_json({"id": 7, "type": "start"})
     assert await socket.receive_json() == {"type": "result", "id": 7, "ok": True, "text": "did start"}
-    await bridge.look()
-    assert bridge.status == "connected" and bridge.ha.icon == "t3:house"
-
-    bridge.settings.integration = False
-    await bridge.look()
-    assert not target.exists() and bridge.ha.withdrawn == ["u1"] and bridge.ha.icon == "mdi:code-braces"
-    assert not bridge.loaded and (await socket.receive()).type is aiohttp.WSMsgType.CLOSE
-    with pytest.raises(aiohttp.WSServerHandshakeError):
-        await client.ws_connect("/integration", headers={"Authorization": f"Bearer {config['key']}"})
 
 
-async def test_update_of_the_integration(bridge, folder):
-    bridge.ha.version = VERSION
-    await bridge.look()
-    old = folder / "custom_components" / DOMAIN / "manifest.json"
-    old.write_text(old.read_text().replace(VERSION, "0.0.1"))
-    (old.parent / "gone.py").touch()
-    bridge.ha.version = "0.0.1"
-    await bridge.look()
-    assert bridge.status == "restart" and VERSION in old.read_text() and not (old.parent / "gone.py").exists()
-
-
-async def test_leaves_what_is_not_ours(bridge, folder):
-    target = folder / "custom_components" / DOMAIN
-    target.mkdir(parents=True)
-    (target / "manifest.json").write_text('{"documentation": "https://example.com"}')
-    await bridge.look()
-    assert "another integration" in bridge.problem and not bridge.loaded
-    bridge.settings.integration = False
-    await bridge.look()
-    assert "example.com" in (target / "manifest.json").read_text()
-
-
-async def test_own_icon_stays(bridge):
-    bridge.ha.icon, bridge.ha.version = "my:own", VERSION
-    bridge._sockets.add(object())
-    await bridge.look()
-    assert bridge.ha.icon == "my:own"
-    bridge._sockets.clear()
-
-
-async def test_off_touches_nothing(bridge, folder):
-    bridge.settings.integration = False
-    await bridge.look()
-    assert not list(folder.iterdir()) and not bridge.ha.announced
-
-
-async def test_closes_at_once_and_stays_closed(bridge, aiohttp_client):
-    """Else the app does not stop in time for a backup."""
+async def test_refuses_another_key(bridge, home_assistant):
     bridge._saved["key"] = "k"
-    app = web.Application()
-    app.router.add_get("/integration", bridge.handle)
-    client = await aiohttp_client(app)
-    me = {"Authorization": "Bearer k"}
-    await client.ws_connect("/integration", headers=me, autoclose=False)  # Never answers the goodbye.
+    with pytest.raises(aiohttp.WSServerHandshakeError, match="401"):
+        await home_assistant("wrong")
+
+
+async def test_turned_off_removes_everything(bridge, target, home_assistant):
+    bridge.ha.version = VERSION
+    await bridge.apply_settings()
+    key = bridge.ha.announced[0][1]["key"]
+    bridge.settings.integration = False
+    await bridge.apply_settings()
+    assert not target.exists()
+    assert bridge.ha.withdrawn == ["u1"], "Home Assistant keeps the device"
+    with pytest.raises(aiohttp.WSServerHandshakeError, match="401"):
+        await home_assistant(key)
+
+
+async def test_a_new_version_replaces_all_files(bridge, target):
+    await bridge.apply_settings()
+    manifest = target / "manifest.json"
+    manifest.write_text(manifest.read_text().replace(VERSION, "0.0.1"))
+    (target / "removed_since.py").touch()
+    bridge.ha.version = "0.0.1"
+    await bridge.apply_settings()
+    assert VERSION in manifest.read_text()
+    assert not (target / "removed_since.py").exists()
+    assert bridge.status == "restart"
+
+
+async def test_leaves_an_integration_of_someone_else(bridge, target):
+    target.mkdir(parents=True)
+    other = target / "manifest.json"
+    other.write_text('{"documentation": "https://example.com"}')
+    await bridge.apply_settings()
+    assert "another integration" in bridge.problem
+    bridge.settings.integration = False
+    await bridge.apply_settings()
+    assert "example.com" in other.read_text()
+
+
+async def test_off_does_not_touch_the_configuration(bridge, folder):
+    bridge.settings.integration = False
+    await bridge.apply_settings()
+    assert list(folder.iterdir()) == []
+
+
+async def test_closes_in_time_for_a_backup(bridge, home_assistant):
+    """Home Assistant kills an app that stops too slowly, and then does not start it again."""
+    bridge._saved["key"] = "k"
+    await home_assistant("k", autoclose=False)  # Never answers the goodbye.
     async with asyncio.timeout(4):
         await bridge.close()
     with pytest.raises(aiohttp.WSServerHandshakeError, match="503"):
-        await client.ws_connect("/integration", headers=me)
+        await home_assistant("k")

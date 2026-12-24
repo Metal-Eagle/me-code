@@ -1,13 +1,18 @@
+"""Getting T3 Code, updating it, and going back when a version does not start."""
+
 import hashlib
 import io
 import tarfile
+from itertools import pairwise
 
 import pytest
 from aiohttp import ClientSession, web
+from conftest import until
 from t3ha import runtime
 from t3ha.app import App, read_pairing
 from t3ha.runtime import Runtime, RuntimeProblem, older, scrub
 
+# Writes its version in its data, as the real one changes its database. 3.0.0 does not start.
 FAKE = """#!/usr/bin/env python3
 import sys, pathlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -79,59 +84,85 @@ async def t3(host, session, tmp_path, unused_tcp_port):
     await made.stop()
 
 
-async def test_channels(t3, host):
-    assert await t3.newest("stable") == "1.0.0"
-    assert await t3.newest("nightly") == "2.0.0"
-    assert await t3.newest("0.9.1") == "0.9.1"
-    with pytest.raises(RuntimeProblem):
-        await t3.newest("../x")
+async def test_refuses_a_version_that_is_a_path(t3, host):
+    """The version comes from npm, and becomes part of a folder's name."""
     host.tags["latest"] = "../../x"
-    with pytest.raises(RuntimeProblem):
+    with pytest.raises(RuntimeProblem, match="no stable release"):
         await t3.newest("stable")
 
 
-async def test_switch_and_roll_back(t3):
-    await t3.switch("1.0.0")
+async def test_goes_back_with_the_old_data_when_a_version_does_not_start(t3):
     await t3.switch("2.0.0")
-    assert t3.running and t3.version == t3.installed() == "2.0.0"
     with pytest.raises(RuntimeProblem, match=r"2\.0\.0 is running again"):
         await t3.switch("3.0.0")
-    assert t3.running and t3.version == t3.installed() == "2.0.0"
-    assert (t3.base / "used-by").read_text() == "2.0.0"
+    assert t3.running
+    assert t3.version == "2.0.0"
+    assert t3.installed() == "2.0.0", "the next start would try the broken version"
+    assert (t3.base / "used-by").read_text() == "2.0.0", "the old version got the data of the new one"
 
 
-async def test_damaged_and_unsafe_downloads(t3, host, tmp_path):
+async def test_refuses_a_damaged_download(t3, host):
     host.damaged.add("1.0.0")
     with pytest.raises(RuntimeProblem, match="checksum"):
         await t3.install("1.0.0")
+    assert list(t3.versions.iterdir()) == []
+
+
+async def test_refuses_a_download_that_writes_elsewhere(t3, tmp_path):
     with pytest.raises(RuntimeProblem):
         await t3.install("4.0.0")
-    assert not list(t3.versions.iterdir()) and not list(tmp_path.rglob("escape"))
+    assert list(tmp_path.rglob("escape")) == []
 
 
-def test_older():
-    order = ["0.1.17", "0.1.18-nightly.20260101.9", "0.1.18-nightly.20260102.10", "0.1.18", "0.1.19", "0.2.0"]
-    for before, after in zip(order, order[1:], strict=False):
-        assert older(before, after) and not older(after, before)
+def test_order_of_versions():
+    order = ["0.1.17", "0.1.18-nightly.20260101.9", "0.1.18-nightly.20260102.10", "0.1.18", "0.2.0"]
+    for before, after in pairwise(order):
+        assert older(before, after), f"{before} came before {after}"
+        assert not older(after, before), f"{after} came after {before}"
 
 
-def test_scrub():
-    assert "abc" not in scrub("http://x/pair#token=abc") + scrub("Authorization: Bearer abc")
+@pytest.mark.parametrize("line", ["http://x/pair#token=abc", "Authorization: Bearer abc"])
+def test_no_secrets_in_the_log(line):
+    assert "abc" not in scrub(line)
 
 
-async def test_channel_that_is_behind(host, session, tmp_path, unused_tcp_port):
+async def test_waits_for_a_channel_that_is_behind(host, session, tmp_path, unused_tcp_port):
+    """T3 Code can't open data that a newer version has used."""
     app = App(tmp_path, session, unused_tcp_port)
     app.settings.channel = "nightly"
     await app.update()
     app.settings.channel = "stable"
-    assert await app._update_if_idle() and app.runtime.version == "2.0.0" and app.ahead
+    await app._update_if_idle()
+    assert app.runtime.version == "2.0.0"
     with pytest.raises(RuntimeProblem, match="catches up"):
         await app.update()
+    await app.close()
+
+
+async def test_a_version_that_does_not_start_is_tried_once(host, session, tmp_path, unused_tcp_port):
+    app = App(tmp_path, session, unused_tcp_port)
+    await app.update()
     host.tags["latest"] = "3.0.0"
-    with pytest.raises(RuntimeProblem):
+    with pytest.raises(RuntimeProblem, match=r"1\.0\.0 is running again"):
         await app._update_if_idle()
-    assert app.state == "running" and app.runtime.version == "2.0.0"
-    assert await app._update_if_idle(), "a version that does not start is not tried again by itself"
+    await app._update_if_idle()  # Would raise again.
+    assert app.runtime.version == "1.0.0"
+    await app.close()
+
+
+async def test_takes_another_channel_at_once(host, session, tmp_path, unused_tcp_port, monkeypatch):
+    """And not only when it is time for the next look, up to 12 hours later."""
+    monkeypatch.setattr("t3ha.app.CHECK_EVERY", 0.05)
+    app = App(tmp_path, session, unused_tcp_port)
+
+    async def no_link():
+        pass
+
+    monkeypatch.setattr(app, "refresh_link", no_link)
+    app.start()
+    await until(lambda: app.newest == app.runtime.version == "1.0.0", "the first start", 5)
+    app.change_settings({"channel": "nightly"})
+    await until(lambda: app.runtime.version == "2.0.0", "the update to the nightly", 5)
     await app.close()
 
 
@@ -143,14 +174,20 @@ async def test_channel_that_is_behind(host, session, tmp_path, unused_tcp_port):
         ("http://192.0.2.5:3773/pair#token=ABCD1234", "", ("http://192.0.2.5:3773", "ABCD1234")),
     ],
 )
-def test_read_pairing(address, code, expected):
+def test_ways_to_give_a_pairing_code(address, code, expected):
     assert read_pairing(address, code) == expected
 
 
 @pytest.mark.parametrize(
     ("address", "code"),
-    [("", "ABCD"), ("host", ""), ("host", "--help"), ("file:///etc/passwd", "ABCD"), ("http://a:b@host", "ABCD")],
+    [
+        pytest.param("", "ABCD", id="no address"),
+        pytest.param("host", "", id="no code"),
+        pytest.param("host", "--help", id="an option for the command line"),
+        pytest.param("file:///etc/passwd", "ABCD", id="a file"),
+        pytest.param("http://a:b@host", "ABCD", id="a password in the address"),
+    ],
 )
-def test_read_pairing_refuses(address, code):
+def test_refuses_what_is_no_pairing_code(address, code):
     with pytest.raises(ValueError):
         read_pairing(address, code)

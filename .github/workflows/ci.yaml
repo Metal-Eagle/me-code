@@ -17,6 +17,7 @@ jobs:
       - run: uv pip install -r t3_home_assistant_app/requirements.txt -r requirements-dev.txt
       - run: .venv/bin/ruff check .
       - run: .venv/bin/ruff format --check .
+      - run: npx --yes prettier@3.6.2 --check "t3_home_assistant_app/t3ha/static/*.{js,css}"
       - run: .venv/bin/python -m pytest
   integration:
     runs-on: ubuntu-24.04

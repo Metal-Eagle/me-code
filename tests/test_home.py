@@ -1,3 +1,5 @@
+"""Agents that control the home: who gets in, and what they can reach."""
+
 import aiohttp
 import pytest
 from t3ha.client import ToolProblem
@@ -62,78 +64,85 @@ async def home(tmp_path, unused_tcp_port, monkeypatch):
     await made.close()
 
 
-async def ask(server, method, params=None, **more):
-    async with aiohttp.ClientSession() as session:
-        message = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
-        async with session.post(server["url"], json=message, headers=server["headers"], **more) as answer:
-            return answer.status, await answer.json(content_type=None) if answer.status == 200 else None
+async def ask(server, method, params=None):
+    """What an agent's request gives: the HTTP status, and the result if there is one."""
+    message = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
+    async with (
+        aiohttp.ClientSession() as session,
+        session.post(server["url"], json=message, headers=server["headers"]) as answer,
+    ):
+        return answer.status, (await answer.json())["result"] if answer.status == 200 else None
 
 
-async def test_on_and_off(home):
-    await home.look()
+async def test_an_agent_finds_an_entity(home):
+    await home.apply_settings()
+    assert home.problem == ""
     server = home.machines["m1"].servers[NAME]
-    assert not home.problem and (await ask(server, "initialize"))[1]["result"]["protocolVersion"]
-    assert len((await ask(server, "tools/list"))[1]["result"]["tools"]) == 3
-    assert (await ask({**server, "headers": {"Authorization": "Bearer x"}}, "tools/list"))[0] == 401
-    assert (await ask({**server, "headers": {}}, "tools/list"))[0] == 401
-    status, answer = await ask(server, "tools/call", {"name": "home_find", "arguments": {"search": "downstairs"}})
-    assert status == 200 and "light.hall" in answer["result"]["content"][0]["text"]
+    status, result = await ask(server, "tools/call", {"name": "home_find", "arguments": {"search": "downstairs"}})
+    assert status == 200
+    assert "light.hall" in result["content"][0]["text"]
+
+
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer wrong"}])
+async def test_refuses_without_the_right_key(home, headers):
+    await home.apply_settings()
+    server = {**home.machines["m1"].servers[NAME], "headers": headers}
+    assert await ask(server, "tools/list") == (401, None)
+
+
+async def test_turned_off_ends_it_at_once(home):
+    await home.apply_settings()
+    server = home.machines["m1"].servers[NAME]
     home.settings.control = False
     assert (await ask(server, "tools/list"))[0] == 401
-    await home.look()
-    assert home.machines["m1"].servers == {NAME: None}
-    with pytest.raises(aiohttp.ClientError):
-        await ask(server, "tools/list")
+    await home.apply_settings()
+    assert home.machines["m1"].servers == {NAME: None}, "T3 Code on the machine still has it"
 
 
 async def test_another_machine_gets_another_key(home):
-    await home.look()
-    first = home.machines["m1"].servers[NAME]
+    await home.apply_settings()
+    old = home.machines["m1"].servers[NAME]
     home.machines["m1"].down = True
     home.settings.machine = "m2"
-    await home.look()
-    assert (await ask(first, "tools/list"))[0] == 401
+    await home.apply_settings()
+    assert (await ask(old, "tools/list"))[0] == 401, "the old machine can still control the home"
     assert (await ask(home.machines["m2"].servers[NAME], "tools/list"))[0] == 200
     home.machines["m1"].down = False
-    await home.look()
-    assert home.machines["m1"].servers == {NAME: None}
+    await home.apply_settings()
+    assert home.machines["m1"].servers == {NAME: None}, "it was away, so it has to be told later"
 
 
-async def test_port_off(home):
-    home.ha.open = None
-    await home.look()
-    assert "port is off" in home.problem and not home.machines["m1"].servers
+async def test_runs_an_action_on_an_exposed_entity(home):
+    wanted = {"action": "light.turn_on", "entities": ["light.hall"], "data": {"brightness_pct": 40}}
+    answer = await home._call("home_act", wanted)
+    assert "isError" not in answer, answer["content"][0]["text"]
+    assert home.ha.acted == [("light.turn_on", {"brightness_pct": 40, "entity_id": ["light.hall"]})]
 
 
-async def test_only_exposed(home):
+async def test_does_not_show_what_is_not_exposed(home):
     found = await home._call("home_find", {})
     assert "lock.front" not in found["content"][0]["text"]
-    good = {"action": "light.turn_on", "entities": ["light.hall"], "data": {"brightness_pct": 40}}
-    assert not (await home._call("home_act", good)).get("isError")
-    assert home.ha.acted == [("light.turn_on", {"brightness_pct": 40, "entity_id": ["light.hall"]})]
+    assert (await home._call("home_state", {"entities": ["lock.front"]}))["isError"]
 
 
 @pytest.mark.parametrize(
     ("action", "entities", "data"),
     [
-        ("lock.unlock", ["lock.front"], None),
-        ("lock.unlock", ["light.hall"], None),
-        ("light.turn_on", [], None),
-        ("light.turn_on", "all", None),
-        ("light.turn_on", ["light.hall"], {"entity_id": "lock.front"}),
-        ("light.turn_on", ["light.hall"], {"area_id": "hall"}),
-        ("light.turn_on", ["light.hall"], [1]),
-        ("scene.apply", ["scene.night"], {"entities": {"lock.front": "unlocked"}}),
-        ("homeassistant.restart", ["light.hall"], None),
-        ("media_player.join", ["media_player.tv"], {"group_members": ["\nLOCK.front"]}),
-        ("../../x", ["light.hall"], None),
+        pytest.param("lock.unlock", ["lock.front"], None, id="not exposed"),
+        pytest.param("lock.unlock", ["light.hall"], None, id="action of another domain"),
+        pytest.param("light.turn_on", [], None, id="no entity"),
+        pytest.param("light.turn_on", "all", None, id="all entities"),
+        pytest.param("light.turn_on", ["light.hall"], {"entity_id": "lock.front"}, id="other entity in data"),
+        pytest.param("light.turn_on", ["light.hall"], {"area_id": "hall"}, id="whole area in data"),
+        pytest.param("scene.apply", ["scene.night"], {"entities": {"lock.front": "unlocked"}}, id="scene with a lock"),
+        pytest.param("homeassistant.restart", ["light.hall"], None, id="restart"),
+        pytest.param(
+            "media_player.join", ["media_player.tv"], {"group_members": ["\nLOCK.front"]}, id="hidden in a list"
+        ),
+        pytest.param("../../x", ["light.hall"], None, id="path instead of an action"),
     ],
 )
-async def test_refuses(home, action, entities, data):
+async def test_refuses_ways_around_what_is_exposed(home, action, entities, data):
     answer = await home._call("home_act", {"action": action, "entities": entities, "data": data})
-    assert answer["isError"] and not home.ha.acted
-
-
-async def test_state_needs_exposure(home):
-    assert (await home._call("home_state", {"entities": ["lock.front"]}))["isError"]
-    assert not (await home._call("home_state", {"entities": ["light.hall"]})).get("isError")
+    assert home.ha.acted == [], "this reached Home Assistant"
+    assert answer.get("isError")

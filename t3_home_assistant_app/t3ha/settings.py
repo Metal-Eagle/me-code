@@ -108,6 +108,11 @@ class Store:
         except (OSError, ValueError):
             return default
 
+    def load_dict(self, **defaults: Any) -> dict[str, Any]:
+        """What was saved, on top of ``defaults``. Only those when the file is missing or damaged."""
+        saved = self.load({})
+        return {**defaults, **(saved if isinstance(saved, dict) else {})}
+
     def save(self, data: Any) -> None:
         new = self.path.with_suffix(".new")
         new.write_text(json.dumps(data, indent=1))
@@ -118,9 +123,8 @@ class Store:
 def load_settings(store: Store) -> Settings:
     settings = Settings()
     known = {f.name for f in fields(settings)}
-    saved = store.load({})
     try:
-        settings.change({k: v for k, v in saved.items() if k in known})
-    except (ValueError, AttributeError):
+        settings.change({k: v for k, v in store.load_dict().items() if k in known})
+    except ValueError:
         return Settings()
     return settings

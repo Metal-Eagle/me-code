@@ -8,14 +8,11 @@ from collections.abc import Callable
 from datetime import datetime, time
 from typing import Any
 
-import aiohttp
-
-from .ha import HomeAssistant
+from .ha import HA_PROBLEMS, HomeAssistant
 from .settings import Settings
 
 _LOGGER = logging.getLogger(__name__)
 PHONE = "notify.mobile_app_"
-PROBLEMS = (aiohttp.ClientError, TimeoutError)
 
 
 def quiet(now: time, start: str, end: str) -> bool:
@@ -64,7 +61,7 @@ class News:
             data = {"device_id": place, "question": text, "answers": anything, "timeout": 90}
         try:
             answer = await self.ha.act(action, data, answer=True, timeout=150)
-        except PROBLEMS as err:
+        except HA_PROBLEMS as err:
             # Home Assistant also gives an error when nothing was said.
             _LOGGER.info("No answer at the satellite: %s", err)
             return None
@@ -78,7 +75,7 @@ class News:
         if self._language is None:
             try:
                 self._language = await self.ha.language()
-            except PROBLEMS:
+            except HA_PROBLEMS:
                 return None
         return self._language
 
@@ -113,7 +110,7 @@ class News:
     async def _try(self, action: str, data: dict) -> bool:
         try:
             await self.ha.act(action, data, timeout=90)
-        except PROBLEMS as err:
+        except HA_PROBLEMS as err:
             _LOGGER.warning("%s did not work: %s", action, err)
             return False
         return True

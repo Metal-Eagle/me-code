@@ -1,5 +1,8 @@
+"""Stand-ins for T3 Code and Home Assistant, shared by the tests."""
+
 import asyncio
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -11,9 +14,17 @@ from t3ha.client import ToolProblem  # noqa: E402
 from t3ha.settings import Settings, Store  # noqa: E402
 from t3ha.tasks import Tasks  # noqa: E402
 
+TEA = [{"id": "drink", "question": "Tea or coffee?", "options": [{"label": "Tea (Recommended)"}, {"label": "Coffee"}]}]
+"""A request with one question."""
+TEA_AND_MILK = [*TEA, {"id": "milk", "question": "With what?"}]
+
 
 class FakeT3:
-    """T3 Code's tools as far as the app uses them. ``script``: text in a request -> what the run does."""
+    """T3 Code's tools as far as the app uses them.
+
+    ``script``: a word in a request -> the steps of its run, such as ("running", first message),
+    ("question", questions), ("approval", "") and ("completed", last message). ``next_step`` goes to the next one.
+    """
 
     access = "auto"
 
@@ -28,6 +39,17 @@ class FakeT3:
 
     def of(self, tool):
         return [arguments for name, arguments in self.calls if name == tool]
+
+    def answers(self):
+        """The answers to questions that T3 Code got."""
+        return [arguments["answers"] for arguments in self.of("t3_pending_request") if arguments["action"] == "respond"]
+
+    def next_step(self, thread="t1"):
+        self.threads[thread]["steps"].pop(0)
+
+    def add_own_thread(self, name, project="p1", step="question", value=TEA):
+        """A thread the user started in T3 Code itself."""
+        self.threads[name] = {"run": "r", "steps": [(step, value), ("completed", "Ok.")], "project": project}
 
     def begin(self, thread, message):
         run = f"run{len(self.calls)}"
@@ -82,13 +104,15 @@ class FakeT3:
             if a["action"] == "respond":
                 if step != "question":
                     raise ToolProblem("already answered")
-                thread["steps"].pop(0)
+                self.next_step(a["threadId"])
                 return {}
             return {"questions": value}
         return {}
 
 
 class FakeNews:
+    """Keeps what is said (``told``, ``said``, ``asked``) and sent (``sent``). ``replies``: what the user says back."""
+
     def __init__(self):
         self.told, self.sent, self.said, self.asked = [], [], [], []
         self.buttons, self.cleared = [], []
@@ -144,19 +168,24 @@ async def tasks(t3, news, tmp_path):
 
 
 @pytest.fixture
-async def asker(tasks, t3, news, tmp_path):
-    made = Asker(tasks, news, tasks.settings, Store(tmp_path / "questions.json"), lambda: t3, every=0.05)
-    made.start()
-    yield made
-    await made.close()
+def asker(tasks, t3, news, tmp_path):
+    """It only looks when a test calls ``look``. The project p1 is chosen."""
+    tasks.settings.change({"ask_projects": ["p1"], "ask_satellite": "assist_satellite.hall", "reply_seconds": 5})
+    return Asker(tasks, news, tasks.settings, Store(tmp_path / "questions.json"), lambda: t3)
 
 
-async def until(check, seconds=3):
-    async with asyncio.timeout(seconds):
-        while not check():
-            await asyncio.sleep(0.01)
+async def look(asker):
+    """One round of what the asker does every few seconds."""
+    await asker.poll()
+    await asker.ask_due()
+    await asker._clear_phones()
 
 
-@pytest.fixture(name="until")
-def until_fixture():
-    return until
+async def until(check, what, seconds=3):
+    """Wait for something that happens in the background. ``what`` tells in a failure what never came."""
+    __tracebackhide__ = True
+    end = time.monotonic() + seconds
+    while not check():
+        if time.monotonic() > end:
+            pytest.fail(f"Waited {seconds} seconds, but this did not happen: {what}")
+        await asyncio.sleep(0.01)

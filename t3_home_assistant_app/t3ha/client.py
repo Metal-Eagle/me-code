@@ -17,14 +17,15 @@ from typing import Any
 
 import aiohttp
 
+from . import APP_NAME
 from .environments import EnvironmentProblem, Environments
 from .runtime import Runtime, RuntimeProblem
 
 _LOGGER = logging.getLogger(__name__)
 
-NAME = "T3 Home Assistant App"
 REDIRECT = "http://127.0.0.1:9/signed-in"
 PROTOCOL = "2025-06-18"
+"""The version of MCP."""
 
 
 class ToolProblem(Exception):
@@ -33,6 +34,17 @@ class ToolProblem(Exception):
     def __init__(self, message: str, code: str = "") -> None:
         super().__init__(message)
         self.code = code
+
+
+T3_PROBLEMS = (ToolProblem, RuntimeProblem)
+"""What a call to T3 Code raises. The text is for the user."""
+
+
+class NotSignedIn(ToolProblem):
+    """The app has no sign-in of its own at the user's machine, only a link."""
+
+    def __init__(self) -> None:
+        super().__init__("The app is not signed in to your machine.")
 
 
 class Client:
@@ -54,10 +66,7 @@ class Client:
 
     async def _code(self) -> str:
         """A one-time code to sign in with."""
-        code = re.search(r"token=([\w-]+)", await self.runtime.command("pair"))
-        if code is None:
-            raise RuntimeProblem("T3 Code gave no sign-in code.")
-        return code[1]
+        return await self.runtime.pairing_code()
 
     def forget(self) -> None:
         """Sign in again at the next request (the server or the access changed)."""
@@ -65,7 +74,7 @@ class Client:
         self._ready = False
 
     async def call(self, tool: str, arguments: dict[str, Any] | None = None, timeout: float = 60) -> Any:
-        """Call one of T3 Code's tools and return its data."""
+        """Call one of T3 Code's tools and return its data. Raises one of T3_PROBLEMS."""
         for attempt in (1, 2):
             try:
                 await self._connect()
@@ -91,10 +100,6 @@ class Client:
             raise ToolProblem(str(data))
         return data
 
-    async def tools(self) -> list[dict[str, Any]]:
-        await self._connect()
-        return (await self._send("tools/list", {}))["result"]["tools"]
-
     # -------------------------------------------------------------- sign in
 
     async def _connect(self) -> None:
@@ -109,7 +114,7 @@ class Client:
                     {
                         "protocolVersion": PROTOCOL,
                         "capabilities": {},
-                        "clientInfo": {"name": NAME, "version": "1"},
+                        "clientInfo": {"name": APP_NAME, "version": "1"},
                     },
                 )
                 await self._send("notifications/initialized", {}, notification=True)
@@ -118,10 +123,11 @@ class Client:
             self._ready = True
 
     async def _sign_in(self) -> str:
+        """The OAuth sign-in of T3 Code's MCP server: register, approve with a code, get a token."""
         base = self.url
         registered = await self._post(
             f"{base}/oauth/mcp/register",
-            json={"client_name": NAME, "redirect_uris": [REDIRECT], "token_endpoint_auth_method": "none"},
+            json={"client_name": APP_NAME, "redirect_uris": [REDIRECT], "token_endpoint_auth_method": "none"},
         )
         verifier = secrets.token_urlsafe(32)
         digest = hashlib.sha256(verifier.encode()).digest()
@@ -224,7 +230,7 @@ class MachineClient(Client):
     @property
     def url(self) -> str:
         if self.machine not in self.environments.known:
-            raise ToolProblem("The app is not signed in to your machine.")
+            raise NotSignedIn
         return self.environments.known[self.machine]["url"]
 
     async def _code(self) -> str:

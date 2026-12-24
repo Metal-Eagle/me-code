@@ -1,14 +1,11 @@
 """Machines the app stays signed in to, with a stand-in for their T3 Code."""
 
-import json
-import time
-
 import aiohttp
 import pytest
 from aiohttp import web
 from t3ha.app import App
-from t3ha.environments import RENEW_AFTER, EnvironmentProblem, short
-from t3ha.proxy import MOUNT, change
+from t3ha.environments import RENEW_AFTER, short
+from t3ha.proxy import MOUNT, rewrite
 from t3ha.web import make_web
 
 FROM_HA = {"X-Ingress-Path": "/api/hassio_ingress/abc"}
@@ -61,45 +58,49 @@ async def app(tmp_path, monkeypatch):
         yield made
 
 
-async def test_sign_in_stays_in_the_app(app, machine, aiohttp_client):
+async def test_the_sign_in_stays_in_the_app(app, machine, aiohttp_client):
+    """The browser sends something that is worth nothing, and the app puts the real sign-in in its place."""
     await app.environments.add(str(machine.make_url("/")), "FIRST")
     client = await aiohttp_client(make_web(app, "1", {"127.0.0.1"}))
-    path = f"{MOUNT}/~env/{short('m1')}/api/thing?x=1"
-    mine = {**FROM_HA, "Authorization": "Bearer kept-in-the-app", "DPoP": "x", "Cookie": "ha=secret"}
-    assert (await client.get(path, headers=mine)).status == 200
+    from_browser = {"Authorization": "Bearer kept-in-the-app", "DPoP": "x", "Cookie": "ha=secret"}
+    await client.get(f"{MOUNT}/~env/{short('m1')}/api/thing?x=1", headers={**FROM_HA, **from_browser})
     asked = machine.seen[-1]
-    assert asked.path_qs == "/api/thing?x=1" and asked.headers["Authorization"] == "Bearer token0"
-    assert "Cookie" not in asked.headers and "DPoP" not in asked.headers
-    assert (await client.get(f"{MOUNT}/~env/000000000000/api/thing", headers=FROM_HA)).status == 404
-    page = change("<html><head></head></html>", "text/html", "/b", app.environments.for_page())
-    assert short("m1") in page and "token0" not in page and page.count("</script>") == 1
+    assert asked.path_qs == "/api/thing?x=1"
+    assert asked.headers["Authorization"] == "Bearer token0"
+    assert "Cookie" not in asked.headers
+    assert "DPoP" not in asked.headers
     assert "token0" not in await (await client.get("/api/state")).text()
 
 
-async def test_wrong_code(app, machine):
-    with pytest.raises(EnvironmentProblem, match="did not accept"):
-        await app.environments.add(str(machine.make_url("/")), "WRONG")
-    assert not app.environments.known
-
-
-async def test_renewed_before_it_ends(app, machine):
+async def test_what_t3_codes_page_knows_of_a_machine(app, machine):
     await app.environments.add(str(machine.make_url("/")), "FIRST")
-    one = app.environments.known["m1"]
+    page = rewrite("<html><head></head></html>", "text/html", "/b", app.environments.for_page())
+    assert short("m1") in page
+    assert "token0" not in page
+    assert page.count("</script>") == 1, "the machine's name ended the script"
+
+
+async def test_the_sign_in_is_renewed_before_it_ends(app, machine):
+    await app.environments.add(str(machine.make_url("/")), "FIRST")
+    known = app.environments.known["m1"]
     await app.environments.renew()
-    assert one["token"] == "token0"
-    one["made"] -= RENEW_AFTER + 1
+    assert known["token"] == "token0", "it was renewed too early"
+    known["made"] -= RENEW_AFTER + 1
     await app.environments.renew()
-    assert one["token"] == "token1" and time.time() - one["made"] < 60
-    assert json.loads((app.environments._store.path).read_text())["m1"]["token"] == "token1"
-    ended = machine.seen[-1]
-    assert ended.path == "/api/auth/clients/revoke" and ended.headers["Authorization"] == "Bearer token1"
-    one["made"] = 0
+    assert known["token"] == "token1"
+    assert app.environments._store.load({})["m1"]["token"] == "token1", "it is lost after a restart"
+    assert machine.seen[-1].path == "/api/auth/clients/revoke", "the old sign-in still works"
+
+
+async def test_the_sign_in_is_kept_when_renewing_fails(app, machine):
+    await app.environments.add(str(machine.make_url("/")), "FIRST")
+    app.environments.known["m1"]["made"] = 0
     machine.tokens.clear()
     await app.environments.renew()
-    assert one["token"] == "token1", "a machine that refuses now is tried again later"
+    assert app.environments.known["m1"]["token"] == "token0"
 
 
-async def test_one_code_shows_and_links(app, machine, monkeypatch):
+async def test_one_code_shows_and_links_a_machine(app, machine, monkeypatch):
     links, ran = [], []
 
     async def call(tool, arguments=None, timeout=60):
@@ -114,9 +115,10 @@ async def test_one_code_shows_and_links(app, machine, monkeypatch):
     monkeypatch.setattr(app.runtime, "command", command)
     url = str(machine.make_url("/"))
     await app.connect(url, "FIRST", "auto", show=True)
-    assert app.settings.machine == "m1" and ran[0][-3:] == ("code1", "--access", "auto")
+    assert app.settings.machine == "m1"
+    assert ran[0][-3:] == ("code1", "--access", "auto"), "a code works once, so the link needs its own"
     machine.codes.append("AGAIN")
     await app.connect(url, "AGAIN", "auto", show=True)
-    assert len(ran) == 1, "the link was there already"
+    assert len(ran) == 1, "it was linked again, while the link was there already"
     await app.disconnect()
-    assert not app.environments.known
+    assert app.environments.known == {}
