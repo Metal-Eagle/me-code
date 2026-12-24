@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
+import html
+import json
 import logging
 import re
 from pathlib import Path
@@ -28,7 +32,17 @@ HEADERS = {
     "Cache-Control": "no-store",
 }
 PROBLEMS = (ToolProblem, RuntimeProblem, ValueError)
+FILES = {
+    name: hashlib.sha256((STATIC / name).read_bytes()).hexdigest()[:8]
+    for name in ("menu.js", "settings.css", "settings.js", "shell.css", "shell.js", "theme.js")
+}
+"""In the address of each file, so a browser can keep it until it changes."""
 APP: web.AppKey[App] = web.AppKey("app", App)
+
+
+def read_page(name: str) -> str:
+    text = (STATIC / name).read_text()
+    return re.sub(r"static/([\w.]+)", lambda found: f"{found[0]}?v={FILES[found[1]]}", text)
 
 
 def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.Application:
@@ -53,64 +67,89 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
         except PROBLEMS as err:
             answer = web.json_response({"error": scrub(str(err))}, status=400)
         answer.headers.update(HEADERS)
+        name = request.path.removeprefix("/static/")
+        if answer.status == 200 and name in FILES and request.query.get("v") == FILES[name]:
+            answer.headers["Cache-Control"] = "private, max-age=31536000, immutable"
         return answer
 
     async def health(_: web.Request) -> web.Response:
         return web.Response(text="ok")
 
-    async def page(_: web.Request) -> web.FileResponse:
-        return web.FileResponse(STATIC / "index.html")
+    pages = {name: read_page(name) for name in ("index.html", "settings.html")}
 
-    async def settings_page(_: web.Request) -> web.FileResponse:
-        return web.FileResponse(STATIC / "settings.html")
-
-    async def state(_: web.Request) -> web.Response:
-        link = app.link and {k: app.link.get(k) for k in ("label", "status", "access", "expiresAt")}
-        return web.json_response(
-            {
-                "version": version,
-                "state": app.state,
-                "problem": app.problem,
-                "t3": app.runtime.version,
-                "newest": app.newest,
-                "ahead": app.ahead,
-                "page": f"{MOUNT[1:]}/",
-                "questions": app.asker.problem,
-                "home": app.home.problem,
-                "integration": {"status": app.bridge.status, "problem": app.bridge.problem},
-                "links": [{"id": short(one["environmentId"]), "name": one.get("label", "")} for one in app.links],
-                "machine": short(app.settings.machine),
-                "shown": sorted(short(one) for one in app.environments.known),
-                "linked": bool(app.settings.machine),
-                "link": link,
-                "settings": {k: v for k, v in vars(app.settings).items() if k != "machine"},
-                "tasks": [
-                    {"title": t.title, "status": t.status, "changed": t.changed}
-                    for t in sorted(app.tasks.tasks, key=lambda t: -t.changed)[:10]
-                ],
-            }
+    def with_state(name: str) -> web.Response:
+        """The page, with what it would ask for first already in it."""
+        now = html.escape(json.dumps(state_now()))
+        return web.Response(
+            text=pages[name].replace("<body>", f'<body data-state="{now}">', 1), content_type="text/html"
         )
 
-    async def choices(_: web.Request) -> web.Response:
-        found: dict[str, Any] = {"projects": [], "providers": [], "entities": {}, "notify": []}
-        if app.settings.machine:
-            try:
-                projects = await app.tasks.projects()
-                found["projects"] = sorted(
-                    ({"id": k, "name": v} for k, v in projects.items()), key=lambda p: p["name"].lower()
-                )
-                found["providers"] = await app.tasks.models()
-            except PROBLEMS as err:
+    async def page(_: web.Request) -> web.Response:
+        return with_state("index.html")
+
+    async def settings_page(_: web.Request) -> web.Response:
+        return with_state("settings.html")
+
+    async def state(_: web.Request) -> web.Response:
+        return web.json_response(state_now())
+
+    def state_now() -> dict[str, Any]:
+        link = app.link and {k: app.link.get(k) for k in ("label", "status", "access", "expiresAt")}
+        return {
+            "version": version,
+            "state": app.state,
+            "problem": app.problem,
+            "t3": app.runtime.version,
+            "newest": app.newest,
+            "ahead": app.ahead,
+            "page": f"{MOUNT[1:]}/",
+            "questions": app.asker.problem,
+            "home": app.home.problem,
+            "integration": {"status": app.bridge.status, "problem": app.bridge.problem},
+            "links": [{"id": short(one["environmentId"]), "name": one.get("label", "")} for one in app.links],
+            "machine": short(app.settings.machine),
+            "shown": sorted(short(one) for one in app.environments.known),
+            "linked": bool(app.settings.machine),
+            "link": link,
+            "settings": {k: v for k, v in vars(app.settings).items() if k != "machine"},
+            "tasks": [
+                {"title": t.title, "status": t.status, "changed": t.changed}
+                for t in sorted(app.tasks.tasks, key=lambda t: -t.changed)[:10]
+            ],
+        }
+
+    async def of_machine() -> dict[str, Any]:
+        if not app.settings.machine:
+            return {}
+        found: dict[str, Any] = {}
+
+        async def projects() -> None:
+            known = await app.tasks.projects()
+            found["projects"] = sorted(
+                ({"id": k, "name": v} for k, v in known.items()), key=lambda p: p["name"].lower()
+            )
+
+        async def providers() -> None:
+            found["providers"] = await app.tasks.models()
+
+        for err in await asyncio.gather(projects(), providers(), return_exceptions=True):
+            if isinstance(err, PROBLEMS):
                 found["error"] = scrub(str(err))
+            elif err is not None:
+                raise err
+        return found
+
+    async def of_home() -> dict[str, Any]:
+        async def satellites() -> list[dict[str, str]]:
+            try:
+                return await app.ha.incubator_devices()
+            except (aiohttp.ClientError, TimeoutError, KeyError, TypeError, ValueError):
+                return []
+
         try:
-            states = await app.ha.states()
-            services = await app.ha.services()
+            states, services, incubator = await asyncio.gather(app.ha.states(), app.ha.services(), satellites())
         except (aiohttp.ClientError, TimeoutError):
-            return web.json_response(found)
-        try:
-            incubator = await app.ha.incubator_devices()
-        except (aiohttp.ClientError, TimeoutError, KeyError, TypeError, ValueError):
-            incubator = []
+            return {}
         groups = {"media_player": [], "tts": [], "presence": [], "assist_satellite": incubator}
         for one in states:
             entity = one["entity_id"]
@@ -123,10 +162,15 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
                 domain = "presence"
             if domain in groups:
                 groups[domain].append({"id": entity, "name": name})
-        found["entities"] = {k: sorted(v, key=lambda e: e["name"].lower()) for k, v in groups.items()}
+        entities = {k: sorted(v, key=lambda e: e["name"].lower()) for k, v in groups.items()}
         skip = {"send_message", "persistent_notification"}
-        found["notify"] = [f"notify.{name}" for name in sorted(services.get("notify", [])) if name not in skip]
-        return web.json_response(found)
+        notify = [f"notify.{name}" for name in sorted(services.get("notify", [])) if name not in skip]
+        return {"entities": entities, "notify": notify}
+
+    async def choices(_: web.Request) -> web.Response:
+        machine, home = await asyncio.gather(of_machine(), of_home())
+        nothing: dict[str, Any] = {"projects": [], "providers": [], "entities": {}, "notify": []}
+        return web.json_response({**nothing, **machine, **home})
 
     async def body(request: web.Request) -> dict[str, Any]:
         data = await request.json()

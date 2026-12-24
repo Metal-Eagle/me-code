@@ -161,3 +161,11 @@ async def test_followed_again_after_a_restart(tasks, t3, news, tmp_path, until):
     await until(lambda: news.told)
     assert "All good." in news.told[0][1]
     await again.close()
+
+
+async def test_opening_is_said_as_soon_as_it_is_there(tasks, t3):
+    tasks.settings.reply_seconds = 2
+    t3.script = {"lamp": [("running", "I'll fix the lamp.")]}
+    began = time.monotonic()
+    assert (await tasks.handle("Fix the lamp")).text == "I'll fix the lamp."
+    assert time.monotonic() - began < 1

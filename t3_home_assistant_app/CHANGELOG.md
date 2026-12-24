@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+
+- Faster: the settings open in about half the time, and T3 Code's page opens sooner in a browser that has not seen that
+  version yet.
+- By voice you hear what the agent is going to do as soon as it says so. Before, that always took four seconds. With a
+  longer **Reply within** it still waits for the answer first.
+- After a restart or a backup, the page shows T3 Code within a second or so of it running, instead of up to five.
+- The settings say at the top that they are from this app, with its version.
+
 ## 0.8.1
 
 - The app stops in time for a backup again. With **T3 Code as a device** on, it waited too long for Home Assistant's own

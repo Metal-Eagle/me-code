@@ -68,10 +68,16 @@ function showSettings() {
   several("ask_projects", choices.projects || [], () => "A project that is not found now");
 }
 
+/** What the page needs first: the state came with it, and the choices are on their way before anything is drawn. */
+let first = JSON.parse(document.body.dataset.state), early = api("choices");
+early.catch(() => {});
+
 async function refresh() {
-  const now = await api("state");
+  const now = first || await api("state");
+  first = null;
   $("machine-choice").hidden = now.links.length < 2 && (now.linked || !now.links.length);
   if (document.activeElement !== $("machine-id")) fill($("machine-id"), now.links, now.machine);
+  $("app-version").textContent = `Version ${now.version}`;
   $("status").textContent = STATES[now.state] || now.state; $("status").hidden = now.state === "running";
   if (now.problem !== lastProblem) problem(lastProblem = now.problem);
   $("linked").hidden = !now.linked;
@@ -105,7 +111,9 @@ async function refresh() {
   if (chosenFor !== wanted) {
     chosenFor = wanted;
     settings = now.settings;
-    choices = { providers: [], ...(await api("choices")) };
+    const asked = early || api("choices");
+    early = null;
+    choices = { providers: [], ...(await asked) };
     showSettings();
     if (choices.error) problem(choices.error);
   }

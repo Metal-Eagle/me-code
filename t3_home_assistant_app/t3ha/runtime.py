@@ -165,7 +165,7 @@ class Runtime:
                 self.version = version
                 _LOGGER.info("T3 Code %s is running", version)
                 return
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.1)
         await self.stop()
         raise RuntimeProblem(f"T3 Code {version} did not start within {START_TIMEOUT} seconds.")
 

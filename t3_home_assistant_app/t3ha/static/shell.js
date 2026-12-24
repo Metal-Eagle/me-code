@@ -29,7 +29,10 @@ $("to-settings").addEventListener("click", () => { settingsOpen = true; draw(); 
 async function refresh() {
   const answer = await fetch("api/state");
   if (!answer.ok) throw new Error(`Error ${answer.status}`);
-  const now = await answer.json(), wanted = [now.t3, ...now.shown].join();
+  show(await answer.json());
+}
+function show(now) {
+  const wanted = [now.t3, ...now.shown].join();
   running = now.state === "running";
   if (running && $("code-page").dataset.version !== wanted) {
     version = now.t3; noMenu = remember.noMenu;
@@ -38,5 +41,7 @@ async function refresh() {
   $("waiting").textContent = now.problem || STATES[now.state] || "Loading…";
   draw();
 }
-refresh().catch((error) => { $("waiting").textContent = error.message; });
-setInterval(() => refresh().catch(() => { $("waiting").textContent = "The app does not answer."; }), 5000);
+show(JSON.parse(document.body.dataset.state));
+/** Look more often while there is nothing to see yet. */
+const again = () => setTimeout(() => refresh().catch(() => { running = false; $("waiting").textContent = "The app does not answer."; }).then(again), running ? 5000 : 1000);
+again();

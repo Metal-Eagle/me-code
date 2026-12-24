@@ -28,6 +28,8 @@ ANSWER_WINDOW = 180
 """Seconds after a question in which a new conversation can be its answer."""
 AT_ONCE = 5
 """A run that ends this soon after its first message was read aloud had nothing more to say."""
+LOOK_EARLY = 3
+"""Seconds before the last moment to look for the agent's first message. Someone who set a long wait wants the answer."""
 PROBLEMS = (ToolProblem, RuntimeProblem)
 
 
@@ -198,7 +200,8 @@ class Tasks:
 
     async def _launch(self, text: str) -> Task:
         machine = self.settings.machine
-        project, request = speech.pick_project(text, await self.projects())
+        projects, model = await asyncio.gather(self.projects(), self.model())
+        project, request = speech.pick_project(text, projects)
         project = project or self.settings.project
         title = speech.title_of(request)
         arguments: dict[str, Any] = {
@@ -207,7 +210,7 @@ class Tasks:
             "message": f"{speech.NOTE}\n\n{request}",
             "runtimeMode": self.access,
             "clientRequestId": str(uuid.uuid4()),
-            "modelSelection": await self.model(),
+            "modelSelection": model,
         }
         arguments.update({"projectId": project} if project else {"scratch": True})
         started = await self.client.call("t3_thread_launch", arguments)
@@ -300,17 +303,26 @@ class Tasks:
     async def _wait(self, task: Task, language: str | None, began: float) -> Reply:
         """Give the task a moment, and say how far it is. ``began``: when the request came in."""
         limit = self.settings.reply_seconds
-        opening = ""
+        opening = before = ""
         event = self._events.setdefault(task.thread, asyncio.Event())
         self._listening.add(task.thread)
         try:
-            async with asyncio.timeout_at(began + limit * 0.8):
-                while task.status == "running":
-                    event.clear()
-                    await event.wait()
-        except TimeoutError:
             # Still listening here, so a task that ends meanwhile is answered below.
-            opening = await self._opening(task, began + limit)
+            last = began + limit * 0.8
+            look_at = max(began + limit * 0.2, last - LOOK_EARLY)
+            while task.status == "running":
+                event.clear()
+                try:
+                    async with asyncio.timeout_at(look_at):
+                        await event.wait()
+                except TimeoutError:
+                    found = await self._opening(task, began + limit)
+                    # Seen for the first time, it may be the whole answer. Then the run ends before the next look.
+                    if look_at >= last or (found and found == before):
+                        opening = found
+                        break
+                    before = found
+                    look_at = min(last, asyncio.get_running_loop().time() + limit * 0.1)
         finally:
             self._listening.discard(task.thread)
         if task.status == "question" and task.question:

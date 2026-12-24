@@ -10,6 +10,8 @@ h1 { display: flex; gap: 12px; margin: 0 auto 0 0; font-size: 14px; font-weight:
 h1 span, #saved { color: var(--muted-foreground); }
 #saved { font-size: 12px; }
 main { flex: 1; min-height: 0; overflow: auto; padding: 24px max(24px, calc((100% - 848px) / 2)) 48px; }
+#about { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 32px; margin: 0 0 24px; padding: 0 16px; color: var(--muted-foreground); }
+#about strong { color: var(--foreground); font-weight: 500; }
 section { margin-bottom: 32px; }
 h2 { margin: 0 0 10px; padding: 0 16px; font-size: 16px; line-height: 28px; font-weight: 600; }
 .card { margin: 0; padding: 0; list-style: none; background: color-mix(in srgb, var(--card) 40%, transparent); border: 1px solid var(--border); border-radius: 12px; }
@@ -58,15 +60,14 @@ input[role="switch"]:checked::before { background: var(--primary-foreground); tr
 .option::after { content: ""; flex: none; width: 5px; height: 9px; margin: -3px 4px 0 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); visibility: hidden; }
 .option[aria-selected="true"]::after { visibility: visible; }
 .menu .none { margin: 0; padding: 4px 8px; color: var(--muted-foreground); }
-#tasks li span:last-child, .note, footer { color: var(--muted-foreground); }
+#tasks li span:last-child, .note { color: var(--muted-foreground); }
 .note { margin: 0 16px 16px; }
 .problem, .note.problem { color: var(--destructive); }
 #answer:empty { display: none; }
 code { padding: 1px 5px; font-size: 12px; background: var(--accent); border-radius: 4px; }
-footer { padding: 0 16px; font-size: 12px; }
 @media (max-width: 640px) {
   main { padding: 24px 26px 48px; }
-  h2 { padding: 0 12px; }
+  h2, #about { padding: 0 12px; }
   .row { flex-direction: column; align-items: stretch; padding: 12px; }
   #tasks li, .end { flex-direction: row; align-items: center; flex-wrap: wrap; }
   label.row:has([role="switch"]), .row > button { align-items: flex-start; align-self: flex-start; }

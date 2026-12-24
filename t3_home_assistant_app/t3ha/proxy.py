@@ -35,6 +35,8 @@ PREFIX = re.compile(r"(/[\w.~-]+)*")
 ELSEWHERE = re.compile(r"/~env/(\w+)(/.*)")
 """Another machine's T3 Code, see environments.py."""
 SESSION = "t3_session"
+KEEP = 48 << 20
+"""Bytes of T3 Code's own files kept in memory, ready to send. A page needs about 5 MB of them."""
 CHANGE = ("text/html", "text/css", "text/javascript", "application/javascript", "application/manifest+json")
 
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te", "trailer",
@@ -56,6 +58,11 @@ class Proxy:
         self._cookies: dict[str, str] = saved if isinstance(saved, dict) else {}
         self._checked = False
         self._lock = asyncio.Lock()
+        self._files: dict[tuple[str, str], tuple[CIMultiDict[str], bytes]] = {}
+        """Changed files by address and place. Their names have a hash in them, so they stay the same."""
+        self._files_of: str | None = None
+        """The version of T3 Code that these files are from."""
+        self._files_size = 0
 
     async def handle(self, request: web.Request) -> web.StreamResponse:
         if not self.runtime.running:
@@ -75,11 +82,14 @@ class Proxy:
             server + path + (f"?{request.rel_url.raw_query_string}" if request.query_string else ""),
             encoded=True,
         )
+        if machine is None and (kept := self._kept(request, path, base)):
+            return kept
         if request.headers.get("Upgrade", "").lower() == "websocket":
             return await self._socket(request, target, machine)
         if machine is None:
             await self._sign_in(again=path == "/")
         headers = self._headers(request, machine)
+        version = self.runtime.version
         try:
             async with self._session.request(
                 request.method,
@@ -89,9 +99,24 @@ class Proxy:
                 allow_redirects=False,
                 timeout=aiohttp.ClientTimeout(total=None, sock_connect=10),
             ) as answer:
-                return await self._answer(request, answer, base, machine is None)
+                return await self._answer(request, answer, base, machine is None, version)
         except aiohttp.ClientError as err:
             raise web.HTTPBadGateway(text="T3 Code does not answer.") from err
+
+    def _kept(self, request: web.Request, path: str, base: str) -> web.Response | None:
+        if self._files_of != self.runtime.version:
+            self._files, self._files_of, self._files_size = {}, self.runtime.version, 0
+        if request.method != "GET" or "Range" in request.headers or (path, base) not in self._files:
+            return None
+        headers, body = self._files[path, base]
+        return web.Response(headers=headers.copy(), body=body)
+
+    def _keep(self, path: str, base: str, version: str | None, headers: CIMultiDict[str], body: bytes) -> None:
+        # T3 Code may have been updated while this file was on its way.
+        same = version is not None and version == self.runtime.version == self._files_of
+        if same and (path, base) not in self._files and self._files_size + len(body) <= KEEP:
+            self._files[path, base] = headers.copy(), body
+            self._files_size += len(body)
 
     def _headers(self, request: web.Request, machine: dict[str, Any] | None) -> CIMultiDict[str]:
         listed = {name.strip().lower() for name in request.headers.get("Connection", "").split(",")}
@@ -109,7 +134,7 @@ class Proxy:
         return headers
 
     async def _answer(
-        self, request: web.Request, answer: aiohttp.ClientResponse, base: str, ours: bool
+        self, request: web.Request, answer: aiohttp.ClientResponse, base: str, ours: bool, version: str | None
     ) -> web.StreamResponse:
         if ours:
             self._keep_cookies(answer)
@@ -129,7 +154,10 @@ class Proxy:
             headers.popall("ETag", None)
             headers.popall("Last-Modified", None)
             text = change(await answer.text("utf-8"), answer.content_type, base, self.environments.for_page())
-            return web.Response(status=200, headers=headers, body=text.encode())
+            body = text.encode()
+            if path.startswith("/assets/") and "immutable" in headers.get("Cache-Control", ""):
+                self._keep(path, base, version, headers, body)
+            return web.Response(status=200, headers=headers, body=body)
         if length := answer.headers.get("Content-Length"):
             headers["Content-Length"] = length
         response = web.StreamResponse(status=answer.status, reason=answer.reason, headers=headers)
@@ -246,10 +274,16 @@ def change(text: str, kind: str, base: str, machines: list[dict[str, str]] | Non
         return text.replace("<head>", f"<head>\n<script>{script}</script>", 1)
     if kind == "application/manifest+json":
         return re.sub(r'(":\s*")/(?!/)', rf"\1{base}/", text)
-    text = re.sub(r"""(["'`(])/assets/""", rf"\1{base}/assets/", text)
+    # Most files have none of these, and looking for plain text is many times faster than a pattern.
+    if "/assets/" in text:
+        text = re.sub(r"""(["'`(])/assets/""", rf"\1{base}/assets/", text)
     if kind == "text/css":
         return text
     # Vite's own function that makes the address of a part that is loaded later.
-    text = re.sub(r"""(function\((\w+)\)\{return)\s*(["'`])/\3\+\2\}""", rf"\1`{base}/`+\2}}", text)
-    text = re.sub(r"\b(?:window|document)\.location\.reload\(", "window.__t3.reload(", text)
-    return re.sub(r"\bwindow\.location\.(assign|replace)\(", r"window.__t3.\1(", text)
+    if any(root in text for root in ("`/`+", "'/'+", '"/"+')):
+        text = re.sub(r"""(function\((\w+)\)\{return)\s*(["'`])/\3\+\2\}""", rf"\1`{base}/`+\2}}", text)
+    if ".location.reload(" in text:
+        text = re.sub(r"\b(?:window|document)\.location\.reload\(", "window.__t3.reload(", text)
+    if "window.location." in text:
+        text = re.sub(r"\bwindow\.location\.(assign|replace)\(", r"window.__t3.\1(", text)
+    return text

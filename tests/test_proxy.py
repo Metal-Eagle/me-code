@@ -1,6 +1,8 @@
 """T3 Code's own page inside Home Assistant, with a stand-in for T3 Code."""
 
+import html
 import json
+import re
 
 import aiohttp
 import pytest
@@ -59,6 +61,9 @@ async def t3(tmp_path, raw_server, aiohttp_client, monkeypatch):
             return web.Response(text='<a href="/assets/x">', content_type="text/html", headers={"ETag": '"1"'})
         if request.path == "/api/echo":
             return web.Response(body=await request.read())
+        if request.path.startswith("/assets/"):
+            forever = {"Cache-Control": "public, max-age=31536000, immutable"}
+            return web.Response(text='import("/assets/b.js")', content_type="text/javascript", headers=forever)
         headers = {"Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY"}
         return web.Response(text=PAGE, content_type="text/html", headers=headers)
 
@@ -172,3 +177,42 @@ async def test_links_made_in_t3_code(tmp_path):
         app.settings.machine = ""
         await app.look_at_link()
         assert app.settings.machine == "" and app.link is None, "with two machines the user chooses"
+
+
+async def test_files_are_kept_until_t3_code_changes(t3, monkeypatch):
+    runtime = t3.app_under_test.runtime
+    runtime.version = "1"
+    path = f"{MOUNT}/assets/a.js"
+
+    async def get(**more):
+        answer = await t3.get(path, headers={**FROM_HA, **more})
+        return await answer.text(), answer.headers["Content-Type"], answer.headers["Cache-Control"]
+
+    first = await get()
+    asked = len(t3.t3)
+    assert await get() == first == await get() and len(t3.t3) == asked
+    assert f'"{BASE}{MOUNT}/assets/b.js"' in first[0]
+    other = await t3.get(path, headers={"X-Ingress-Path": "/other"})
+    assert f'"/other{MOUNT}/assets/b.js"' in await other.text()
+    runtime.version = "2"
+    asked = len(t3.t3)
+    await get()
+    assert len(t3.t3) == asked + 1
+    for name in ("/", "/api/assets/agent.html"):
+        asked = len(t3.t3)
+        await t3.get(f"{MOUNT}{name}", headers=FROM_HA)
+        await t3.get(f"{MOUNT}{name}", headers=FROM_HA)
+        assert len(t3.t3) == asked + 2, "only files with a hash in their name are kept"
+
+
+async def test_pages_bring_their_state(t3):
+    for page in ("/", "/settings"):
+        text = await (await t3.get(page)).text()
+        state = json.loads(html.unescape(re.search(r'data-state="([^"]*)"', text)[1]))
+        assert state == await (await t3.get("/api/state")).json() and state["version"] == "1"
+        files = re.findall(r'"(static/[^"]+)"', text)
+        assert files and all("?v=" in one for one in files)
+        for one in files:
+            answer = await t3.get(f"/{one}")
+            assert answer.status == 200 and "immutable" in answer.headers["Cache-Control"]
+            assert (await t3.get(f"/{one}x")).headers["Cache-Control"] == "no-store"
