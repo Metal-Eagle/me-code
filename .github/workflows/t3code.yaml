@@ -1,0 +1,81 @@
+# Tests new versions of T3 Code in the app. The newest ones that pass go on the branch t3code-versions, where the app
+# looks (see `newest` in runtime.py). So a version that breaks the app is held back until this passes.
+name: T3 Code versions
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: t3code-versions
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      versions: ${{ steps.test.outputs.versions }}
+      failed: ${{ steps.test.outputs.failed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for new versions
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only "there is no list yet" may count as an empty list. Else a version that passed would be forgotten.
+          if ! gh api "repos/$GITHUB_REPOSITORY/contents/versions.json?ref=t3code-versions" \
+              -H "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/old.json" 2> "$RUNNER_TEMP/error"; then
+            grep -q "HTTP 404" "$RUNNER_TEMP/error" || { cat "$RUNNER_TEMP/error"; exit 1; }
+            echo '{}' > "$RUNNER_TEMP/old.json"
+          fi
+          curl -fsS --retry 3 https://registry.npmjs.org/-/package/t3/dist-tags |
+            jq -e '{stable: .latest, nightly: .nightly} | with_entries(select(.value))' > "$RUNNER_TEMP/new.json"
+          jq -nr --slurpfile old "$RUNNER_TEMP/old.json" --slurpfile new "$RUNNER_TEMP/new.json" \
+            '$new[0] | to_entries[] | select($old[0][.key] != .value) | "\(.key) \(.value)"' > "$RUNNER_TEMP/todo"
+          cat "$RUNNER_TEMP/todo"
+          test ! -s "$RUNNER_TEMP/todo" || echo "todo=yes" >> "$GITHUB_OUTPUT"
+      - if: steps.look.outputs.todo
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - if: steps.look.outputs.todo
+        run: |
+          uv venv --python 3.13
+          uv pip install -r t3_home_assistant_app/requirements.txt -r tests_browser/requirements.txt
+          .venv/bin/playwright install --with-deps --only-shell chromium
+      - name: Test them
+        id: test
+        run: |
+          list=$(jq -c 'del(.checked)' "$RUNNER_TEMP/old.json")
+          failed=""
+          while read -r channel version; do
+            if T3_VERSION="$version" .venv/bin/python -m pytest -c tests_browser/pytest.ini tests_browser < /dev/null; then
+              list=$(jq -c --arg c "$channel" --arg v "$version" '.[$c] = $v' <<< "$list")
+            else
+              failed="$failed $version"
+            fi
+          done < "$RUNNER_TEMP/todo"
+          echo "versions=$(jq -c --argjson now "$(date +%s)" '.checked = $now' <<< "$list")" >> "$GITHUB_OUTPUT"
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+  publish:
+    needs: test
+    runs-on: ubuntu-24.04
+    # The only job that may write, so T3 Code itself does not run here.
+    permissions:
+      contents: write
+    steps:
+      - name: Put the list on its branch
+        env:
+          TOKEN: ${{ github.token }}
+          VERSIONS: ${{ needs.test.outputs.versions }}
+        run: |
+          git init -q list && cd list
+          jq . <<< "$VERSIONS" | tee versions.json
+          git add versions.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Tested versions of T3 Code"
+          git push -q --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/t3code-versions
+      - name: Say which did not pass
+        env:
+          FAILED: ${{ needs.test.outputs.failed }}
+        run: test -z "$FAILED" || { echo "::error::Held back:$FAILED"; exit 1; }

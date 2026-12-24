@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- The app only takes a new T3 Code after its page was tested in this app, so an update that breaks the page is held back.
+  When there are no test results for three days, it takes the newest version as before.
+- Installing and updating the app is faster: Home Assistant downloads it instead of building it.
+
 ## 0.9.2
 
 - After choosing another channel under **Releases**, the app looks for its version at once. Before, that could take up to

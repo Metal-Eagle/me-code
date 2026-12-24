@@ -26,8 +26,8 @@ The [documentation](t3_home_assistant_app/DOCS.md) has the rest.
 
 ## Privacy
 
-The app has no telemetry and turns T3 Code's off. It downloads T3 Code from its official GitHub release and looks up
-versions in the npm registry. Your settings and the link stay in the app's own storage.
+The app has no telemetry and turns T3 Code's off. It downloads T3 Code from its official GitHub release, and looks up
+versions in the npm registry and in the list of tested versions in this repository. Your settings and the link stay in the app's own storage.
 
 ## Develop
 
@@ -44,6 +44,17 @@ Then open <http://127.0.0.1:8099>. `--local` lets only your own machine open the
 
 [AGENTS.md](AGENTS.md) has the map of the code: what is where, how the parts work together, and what to look out for.
 It is for people as much as for agents.
+
+### Release
+
+1. On a branch `release-<version>`, raise `version` in `config.yaml` and add to `CHANGELOG.md`.
+2. Push it. When all tests pass, [CI](.github/workflows/ci.yaml) puts the image on ghcr.io.
+3. Then merge it to `main`. Home Assistant offers the version from there, so the image has to be there first.
+
+To try the app as a local app, without that image, leave `image` out of its `config.yaml`.
+
+A new T3 Code is [tested](tests_browser/README.md) every three hours. When that fails, the version is held back for
+everyone until the test passes, so look at why.
 
 ## License
 

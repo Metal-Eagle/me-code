@@ -3,6 +3,7 @@
 import hashlib
 import io
 import tarfile
+import time
 from itertools import pairwise
 
 import pytest
@@ -45,10 +46,13 @@ async def host(aiohttp_server, monkeypatch):
     files = {v: release(v) for v in ("1.0.0", "2.0.0", "3.0.0")}
     files["4.0.0"] = release("4.0.0", {"../../escape": "x"})
     tags = {"latest": "1.0.0", "nightly": "2.0.0"}
-    damaged = set()
+    damaged, tested = set(), {}
 
     async def get_tags(_):
         return web.json_response(tags)
+
+    async def get_tested(_):
+        return web.json_response(tested) if tested else web.Response(status=404)
 
     async def sums(request):
         version = request.match_info["v"]
@@ -61,13 +65,15 @@ async def host(aiohttp_server, monkeypatch):
 
     made = web.Application()
     made.router.add_get("/tags", get_tags)
+    made.router.add_get("/tested", get_tested)
     made.router.add_get("/r/v{v}/SHA256SUMS", sums)
     made.router.add_get("/r/v{v}/{name}", file)
     server = await aiohttp_server(made)
     monkeypatch.setattr(runtime, "TAGS_URL", str(server.make_url("/tags")))
+    monkeypatch.setattr(runtime, "TESTED_URL", str(server.make_url("/tested")))
     monkeypatch.setattr(runtime, "RELEASE_URL", str(server.make_url("/r")))
     monkeypatch.setattr(runtime.platform, "machine", lambda: "x86_64")
-    server.tags, server.damaged = tags, damaged
+    server.tags, server.damaged, server.tested = tags, damaged, tested
     return server
 
 
@@ -89,6 +95,28 @@ async def test_refuses_a_version_that_is_a_path(t3, host):
     host.tags["latest"] = "../../x"
     with pytest.raises(RuntimeProblem, match="no stable release"):
         await t3.newest("stable")
+
+
+async def test_holds_back_a_version_that_did_not_pass_the_test(t3, host):
+    host.tags["latest"] = "2.0.0"
+    host.tested.update(checked=time.time(), stable="1.0.0")
+    assert await t3.newest("stable") == "1.0.0"
+    assert await t3.newest("2.0.0") == "2.0.0", "the user can still choose exactly that version"
+
+
+@pytest.mark.parametrize(
+    "tested",
+    [
+        pytest.param({}, id="no list"),
+        pytest.param({"checked": time.time() - 4 * 24 * 3600, "stable": "1.0.0"}, id="an old list"),
+        pytest.param({"checked": time.time(), "nightly": "1.0.0"}, id="nothing for this channel"),
+        pytest.param({"checked": time.time(), "stable": "../../x"}, id="a path"),
+    ],
+)
+async def test_gets_updates_without_a_usable_list_of_tested_versions(t3, host, tested):
+    host.tags["latest"] = "2.0.0"
+    host.tested.update(tested)
+    assert await t3.newest("stable") == "2.0.0"
 
 
 async def test_goes_back_with_the_old_data_when_a_version_does_not_start(t3):

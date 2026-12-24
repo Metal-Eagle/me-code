@@ -1,8 +1,9 @@
 """Gets the official T3 Code release and keeps its server running.
 
-The version comes from the channel tags of the official ``t3`` package, the
-program itself from the official GitHub release. It is checked against the
-release's SHA256SUMS before it is used.
+The version is the newest one that passed this project's own test, or else comes
+from the channel tags of the official ``t3`` package. The program itself comes
+from the official GitHub release, and is checked against the release's
+SHA256SUMS before it is used.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import shutil
 import signal
 import tarfile
 import tempfile
+import time
 from collections import deque
 from pathlib import Path
 
@@ -26,6 +28,10 @@ _LOGGER = logging.getLogger(__name__)
 
 TAGS_URL = "https://registry.npmjs.org/-/package/t3/dist-tags"
 RELEASE_URL = "https://github.com/pingdotgg/t3code/releases/download"
+TESTED_URL = "https://raw.githubusercontent.com/Metal-Eagle/t3-home-assistant-app/t3code-versions/versions.json"
+"""The newest version of each channel whose page works in this app. Written by .github/workflows/t3code.yaml."""
+TESTED_FOR = 3 * 24 * 3600
+"""Seconds until that list is too old to wait for: then the test itself no longer runs."""
 CHANNELS = {"stable": "latest", "nightly": "nightly"}
 VERSION = re.compile(r"\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?")
 ARCHS = {"x86_64": "linux-x64", "amd64": "linux-x64", "aarch64": "linux-arm64", "arm64": "linux-arm64"}
@@ -66,11 +72,13 @@ class Runtime:
     # ------------------------------------------------------------- versions
 
     async def newest(self, channel: str) -> str:
-        """The newest version of a channel, or the version itself when one is pinned."""
+        """The newest tested version of a channel, or the version itself when one is pinned."""
         if channel not in CHANNELS:
             if not VERSION.fullmatch(channel):
                 raise RuntimeProblem(f"{channel!r} is not a channel or a version.")
             return channel
+        if tested := await self._tested(channel):
+            return tested
         try:
             async with self._session.get(TAGS_URL, timeout=aiohttp.ClientTimeout(total=30)) as answer:
                 answer.raise_for_status()
@@ -80,6 +88,19 @@ class Runtime:
         if not VERSION.fullmatch(version):
             raise RuntimeProblem(f"T3 Code has no {channel} release right now.")
         return version
+
+    async def _tested(self, channel: str) -> str | None:
+        """The newest version that passed the test. None when there is no list, or an old one."""
+        try:
+            async with self._session.get(TESTED_URL, timeout=aiohttp.ClientTimeout(total=15)) as answer:
+                answer.raise_for_status()
+                found = await answer.json(content_type=None)
+            version, age = found[channel], time.time() - found["checked"]
+            if age < TESTED_FOR and VERSION.fullmatch(version):
+                return version
+        except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError) as err:
+            _LOGGER.info("No list of tested T3 Code versions: %s", err)
+        return None
 
     def installed(self) -> str | None:
         """The version used last, when it is still on disk."""

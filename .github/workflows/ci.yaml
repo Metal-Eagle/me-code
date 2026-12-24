@@ -1,10 +1,12 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, "release-*"]
   pull_request:
 permissions:
   contents: read
+env:
+  IMAGE: ghcr.io/metal-eagle/t3-home-assistant-app
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -46,7 +48,62 @@ jobs:
           printf '%s\n' "$WORDS" | grep -v '^\s*$' > "$RUNNER_TEMP/words" || exit 0
           found=$(git log --all -p | grep -icFf "$RUNNER_TEMP/words" || true)
           test "$found" = 0 || { echo "$found lines have a private word"; exit 1; }
+  page:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv venv --python 3.13
+      - run: uv pip install -r t3_home_assistant_app/requirements.txt -r tests_browser/requirements.txt
+      - run: .venv/bin/playwright install --with-deps --only-shell chromium
+      - run: .venv/bin/python -m pytest -c tests_browser/pytest.ini tests_browser
+        env:
+          T3_VERSION: stable
+  plan:
+    # Whether this push brings a version whose image has to be put on ghcr.io.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: plan
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          config=t3_home_assistant_app/config.yaml
+          read_version() { sed -n 's/^version: *//p'; }
+          version=$(read_version < "$config")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          test "$GITHUB_EVENT_NAME" = push || exit 0
+          if [ "$GITHUB_REF_NAME" != main ]; then
+            # Until it is on main nobody has it, so a release branch may still change its image.
+            released=$(git show "origin/main:$config" | read_version)
+            test "$version" = "$released" || echo "publish=yes" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker buildx imagetools inspect "$IMAGE:$version" > /dev/null 2> "$RUNNER_TEMP/error"; then
+            echo "The image of $version is there."
+          elif grep -qiE 'not found|unknown|denied|403' "$RUNNER_TEMP/error"; then
+            echo "publish=yes" >> "$GITHUB_OUTPUT"
+          else
+            cat "$RUNNER_TEMP/error"
+            exit 1
+          fi
   build:
+    needs: plan
+    permissions:
+      contents: read
+      packages: write
     strategy:
       matrix:
         include:
@@ -57,7 +114,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build -t app --build-arg BUILD_ARCH=${{ matrix.arch }} t3_home_assistant_app
+      - run: docker build -t app --build-arg BUILD_ARCH=${{ matrix.arch }} --build-arg BUILD_VERSION=${{ needs.plan.outputs.version }} t3_home_assistant_app
       - name: Starts, and gets T3 Code running
         run: |
           docker run -d --name app app
@@ -67,3 +124,27 @@ jobs:
           done
           docker logs app
           exit 1
+      - name: Put this image on ghcr.io, for one kind of processor
+        if: needs.plan.outputs.publish
+        env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.version }}-${{ matrix.arch }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag app "$IMAGE:$TAG"
+          docker push "$IMAGE:$TAG"
+  publish:
+    # The version itself, which Home Assistant asks for. Only when everything passed.
+    needs: [plan, test, integration, secrets, page, build]
+    if: needs.plan.outputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    steps:
+      - env:
+          TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:$VERSION" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-aarch64"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"

@@ -63,7 +63,7 @@ sidebar (browser) ─> Home Assistant ─> web.py ─> proxy.py ─────�
 ## Look out for
 
 - **T3 Code's page is not ours.** `proxy.py` (`rewrite`) and `static/t3.js` depend on how T3 Code is built inside. When its
-  page breaks after an update of T3 Code, start there.
+  page breaks after an update of T3 Code, start there. [tests_browser](tests_browser/README.md) checks it with a real T3 Code, and the app only takes versions that pass.
 - **Changed anything in `integration/`?** Raise `version` in its `manifest.json`, or Home Assistant goes on with the old one.
   The user then has to restart Home Assistant once.
 - **Stopping has to be quick.** A backup stops the app, and Home Assistant kills it after 30 seconds and does not start it
@@ -77,8 +77,8 @@ sidebar (browser) ─> Home Assistant ─> web.py ─> proxy.py ─────�
 ## Check a change
 
 The commands are in [README.md](README.md#develop), those for the integration in
-[tests_integration](tests_integration/README.md). For a release, raise `version` in `config.yaml` and add what the user
-notices to `CHANGELOG.md`.
+[tests_integration](tests_integration/README.md), and those for T3 Code's page in [tests_browser](tests_browser/README.md).
+For a release, follow [README.md](README.md#release). `CHANGELOG.md` has only what the user notices.
 
 Tests are for what really matters: what the user hears or sees, who gets in, and not losing data. No test just to cover a
 line. A test checks one behaviour, has that as its name, and tells what broke when it fails: give an `assert` a message

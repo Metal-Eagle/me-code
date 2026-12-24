@@ -11,6 +11,7 @@ COPY integration integration
 ARG BUILD_VERSION=dev
 ARG BUILD_ARCH=amd64
 ENV APP_VERSION=${BUILD_VERSION} PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+LABEL org.opencontainers.image.source="https://github.com/Metal-Eagle/t3-home-assistant-app"
 LABEL io.hass.type="app" io.hass.version="${BUILD_VERSION}" io.hass.arch="${BUILD_ARCH}"
 
 HEALTHCHECK --interval=60s --timeout=5s --start-period=30s \

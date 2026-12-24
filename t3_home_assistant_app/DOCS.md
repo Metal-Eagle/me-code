@@ -24,6 +24,7 @@ do, or else "I'm on it", and later how it went.
 ## Set up
 
 1. Start the app and open its page, **T3 Code** in the sidebar. The first start downloads T3 Code.
+   When it asks to set up agents, choose **Start without an agent**: yours are on your own machine.
 2. Run `t3 pair` on your T3 Code machine. In the app, open **Settings > Home Assistant** and paste the link it shows, or fill in the address and the
    code. Use an address Home Assistant can reach, not `localhost`. You do this once, for all your browsers and phones.
 3. Choose a **Default project** there: that is where a task you give by voice starts. Then try a sentence.
@@ -156,8 +157,8 @@ It is also sent to the notifications you chose. With none chosen, it shows in Ho
 
 ## Stable or nightly
 
-Choose it under **Settings > Home Assistant**. The app takes a new version when no task is running, and goes back to the old one when the
-new one does not start. T3 Code can't open data from a newer version, so after changing from nightly to stable the app
+Choose it under **Settings > Home Assistant**. The app takes a new version when it was tested in this app and no task is running, and goes back to the old one when the
+new one does not start. When there are no test results for three days, it takes the newest version. T3 Code can't open data from a newer version, so after changing from nightly to stable the app
 stays on its version until stable catches up.
 
 ## Let tasks use Home Assistant
