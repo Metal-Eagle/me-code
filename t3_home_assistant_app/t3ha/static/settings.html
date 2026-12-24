@@ -63,20 +63,45 @@
   </section>
 
   <section id="questions-section" hidden>
-    <h2>Questions by voice</h2>
+    <h2>Questions from agents</h2>
     <div class="card">
       <p id="questions-problem" class="row problem" role="alert" hidden></p>
-      <label class="row"><span class="what"><span class="name">Ask questions from my threads</span><span class="hint">When an agent in one of the projects below has a question, it is asked aloud, and your answer goes to T3 Code. It first asks if now is a good time. Anyone your satellite can hear can answer. Approvals are never given by voice.</span></span>
+      <label class="row"><span class="what"><span class="name">Ask questions from my threads aloud</span><span class="hint">When an agent in one of the projects below has a question, it is asked aloud, and your answer goes to T3 Code. It first asks if now is a good time. Anyone your satellite can hear can answer. Approvals are never given by voice.</span></span>
         <input id="ask_aloud" type="checkbox" role="switch"></label>
+      <label class="row"><span class="what"><span class="name">Send them to my phone</span><span class="hint">With the options as buttons. Choose your phone below, at “Also send to”. Whoever holds that phone can answer. Questions about voice tasks are always sent.</span></span>
+        <input id="ask_phone" type="checkbox" role="switch"></label>
       <label class="row"><span class="what"><span class="name">Satellite</span><span class="hint">Where they are asked. A question about a voice task is asked where you gave that task.</span></span>
         <span class="select"><select id="ask_satellite"><option value="">Choose one</option></select></span></label>
       <label class="row"><span class="what"><span class="name">Ask again after</span><span class="hint">Minutes, when you say no or nothing. “Ask me in an hour” sets another time once.</span></span>
         <input id="ask_again" type="number" min="1" max="1440"></label>
-      <fieldset class="row"><legend class="what"><span class="name">Projects</span><span class="hint">Only questions from these are asked.</span></legend>
+      <fieldset class="row"><legend class="what"><span class="name">Projects</span><span class="hint">Only questions from these are asked or sent.</span></legend>
         <div id="ask_projects" class="checks"></div></fieldset>
       <details class="row"><summary><span class="name">Instruction for your agents</span></summary>
         <p class="hint">Voice tasks get this by themselves. For your own threads, put it in the instructions your agents read, such as CLAUDE.md or AGENTS.md.</p>
         <p id="instruction">Your questions may be read aloud. Ask with your question tool. Keep each question to one short sentence, with two to four short options, and include what the user needs to know to answer without a screen. Don't ask whether you may ask a question: the app does that. Wait for the answer, and don't choose for the user if it takes long.</p></details>
+    </div>
+  </section>
+
+  <section id="agents-section" hidden>
+    <h2>What agents are doing</h2>
+    <div class="card">
+      <label class="row"><span class="what"><span class="name">Show it in Home Assistant</span><span class="hint">Four entities (T3 Code running, waiting for you, needs you, last result) and events for automations. Everyone who uses this Home Assistant can then see the titles of your threads and the last result.</span></span>
+        <input id="entities" type="checkbox" role="switch"></label>
+      <label class="row"><span class="what"><span class="name">“What did I miss?” about all my threads</span><span class="hint">Off, it only tells about tasks given by voice. On, anyone your satellite can hear can ask about all of them.</span></span>
+        <input id="summary" type="checkbox" role="switch"></label>
+      <label class="row"><span class="what"><span class="name">Tell me in the morning</span><span class="hint">Once, between 4:00 and 12:00 and after quiet time, when this turns on. On the satellite chosen above, or else the speaker below.</span></span>
+        <span class="select"><select id="morning"><option value="">Off</option></select></span></label>
+    </div>
+  </section>
+
+  <section id="control-section" hidden>
+    <h2>Control of your home</h2>
+    <div class="card">
+      <p id="control-problem" class="row problem" role="alert" hidden></p>
+      <label class="row"><span class="what"><span class="name">Let agents control my home</span><span class="hint">For every agent on your machine, not only voice tasks. They can see and use only what you expose to voice assistants, under Settings &gt; Voice assistants &gt; Expose. That can include locks and covers, so look at that list first.</span></span>
+        <input id="control" type="checkbox" role="switch"></label>
+      <label class="row"><span class="what"><span class="name">Home Assistant's address</span><span class="hint">Only when your machine can't find it by itself.</span></span>
+        <input id="control_address" autocomplete="off" spellcheck="false" placeholder="Automatic"></label>
     </div>
   </section>
 

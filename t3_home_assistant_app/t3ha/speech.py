@@ -40,6 +40,7 @@ SENTENCES = {
         "later": "Okay, I'll ask again in {minutes} minutes.",
         "on_screen": "Okay, it waits for you in T3 Code.",
         "not_sent": "I couldn't send your answer. I'll ask again later.",
+        "not_sent_phone": "Your answer didn't arrive. Try again.",
         "options": "You can choose {options}.",
         "answered": "Thanks, I'm going on with it.",
         "done": "Done with this: {title}.",
@@ -48,6 +49,16 @@ SENTENCES = {
         "lost": "I lost track of this: {title}. Look in T3 Code to see how it ended.",
         "or": "or",
         "and": "and",
+        "missed_done_one": "This is done: {titles}.",
+        "missed_done_more": "{count} things are done: {titles}.",
+        "missed_failed_one": "This didn't work out: {titles}.",
+        "missed_failed_more": "{count} things didn't work out: {titles}.",
+        "missed_waiting_one": "This is waiting for you: {titles}.",
+        "missed_waiting_more": "{count} things are waiting for you: {titles}.",
+        "missed_nothing": "You didn't miss anything.",
+        "more": "{count} more",
+        "morning": "Good morning.",
+        "reply": "Answer",
         "title_done": "Done",
         "title_question": "Question",
         "title_failed": "Didn't work",
@@ -74,6 +85,7 @@ SENTENCES = {
         "later": "Goed, ik vraag het over {minutes} minuten opnieuw.",
         "on_screen": "Goed, het staat voor je klaar in T3 Code.",
         "not_sent": "Ik kon je antwoord niet versturen. Ik vraag het later opnieuw.",
+        "not_sent_phone": "Je antwoord is niet aangekomen. Probeer het opnieuw.",
         "options": "Je kunt kiezen uit {options}.",
         "answered": "Dank je, ik ga ermee verder.",
         "done": "Dit is klaar: {title}.",
@@ -82,6 +94,16 @@ SENTENCES = {
         "lost": "Ik ben dit uit het oog verloren: {title}. Kijk in T3 Code hoe het is afgelopen.",
         "or": "of",
         "and": "en",
+        "missed_done_one": "Dit is klaar: {titles}.",
+        "missed_done_more": "{count} dingen zijn klaar: {titles}.",
+        "missed_failed_one": "Dit is niet gelukt: {titles}.",
+        "missed_failed_more": "{count} dingen zijn niet gelukt: {titles}.",
+        "missed_waiting_one": "Dit wacht op jou: {titles}.",
+        "missed_waiting_more": "{count} dingen wachten op jou: {titles}.",
+        "missed_nothing": "Je hebt niets gemist.",
+        "more": "nog {count}",
+        "morning": "Goedemorgen.",
+        "reply": "Antwoorden",
         "title_done": "Klaar",
         "title_question": "Vraag",
         "title_failed": "Niet gelukt",
@@ -94,6 +116,10 @@ STOP = re.compile(
 )
 STATUS = re.compile(
     r"(what are you (doing|working on)|what('s| is) the status|are you (done|ready|finished)( yet)?|status|how('s| is) it going)|(waar ben je mee bezig|wat ben je aan het doen|ben je (al )?klaar|wat is de status|hoe gaat het ermee)"
+)
+MISSED = re.compile(
+    r"what (did|have) i miss(ed)?( (today|tonight|this morning|so far))?|did i miss (anything|something)( today)?"
+    r"|(is there )?any news|wat heb ik (vandaag )?gemist|heb ik (vandaag )?(iets|wat) gemist|is er (nog )?nieuws"
 )
 AGAIN = re.compile(
     r"(?:continue|go on|carry on|ga verder|verder) (?:with|on|met) (?:the |my |de |het |mijn )?"
@@ -118,6 +144,10 @@ def is_stop(text: str) -> bool:
 
 def is_status(text: str) -> bool:
     return STATUS.fullmatch(plain(text)) is not None
+
+
+def is_missed(text: str) -> bool:
+    return MISSED.fullmatch(plain(text)) is not None
 
 
 def spoken(text: str, language: str | None = None) -> str:

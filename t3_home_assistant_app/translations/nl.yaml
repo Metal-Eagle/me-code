@@ -2,3 +2,5 @@ configuration:
   log_level:
     name: Logniveau
     description: Hoeveel de app in het logboek schrijft. Al het andere stel je in op de pagina van de app zelf.
+network:
+  8098/tcp: Bediening van je huis, voor agents op je T3 Code-computer. Alleen in gebruik als je dat in de app aanzet.

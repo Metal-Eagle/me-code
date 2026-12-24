@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+import secrets
 import time
 from collections.abc import Callable
 from typing import Any
@@ -25,6 +27,8 @@ _LOGGER = logging.getLogger(__name__)
 PROBLEMS = (ToolProblem, RuntimeProblem, aiohttp.ClientError, TimeoutError)
 EVERY = 10
 """Seconds between two looks at the threads."""
+BUTTON = re.compile(r"T3HA_([0-9a-f]{16})_(\d+)_(\d+|say)")
+"""Which question it belongs to: a random number, how many were answered before, and the option."""
 
 Item = dict[str, Any]
 Later = tuple[str, int | None]
@@ -51,6 +55,9 @@ class Asker:
         saved = store.load({})
         self.items: dict[str, Item] = saved if isinstance(saved, dict) else {}
         """T3 Code's request id -> what is known, and ``due``: when to ask."""
+        self._gone: list[str] = []
+        """Notifications to take off the phones."""
+        self._answering: set[str] = set()
         self._store = store
         self._wake = asyncio.Event()
         self._job: asyncio.Task[None] | None = None
@@ -67,8 +74,18 @@ class Asker:
 
     def forget(self) -> None:
         """Another machine: its questions are gone."""
-        self.items.clear()
+        for key in list(self.items):
+            self._drop(key)
         self._save()
+
+    def _drop(self, key: str) -> None:
+        item = self.items.pop(key, None)
+        if item and item.get("notified") and item.get("tag"):
+            self._gone.append(item["tag"])
+
+    async def _clear(self) -> None:
+        while self._gone:
+            await self.news.clear(self._gone.pop())
 
     def _save(self) -> None:
         self._store.save(self.items)
@@ -77,7 +94,9 @@ class Asker:
         while True:
             try:
                 await self.look()
+                await self._clear()
                 await self.ask_due()
+                await self._clear()
             except PROBLEMS as err:
                 _LOGGER.info("Can't ask questions right now: %s", err)
             except Exception:
@@ -107,7 +126,7 @@ class Asker:
         now, wait = time.time(), self.settings.ask_again * 60
         live = {task.question["requestId"]: task for task in self.tasks.busy if task.question}
         for key in [key for key, item in self.items.items() if item["voice"] and key not in live]:
-            del self.items[key]
+            self._drop(key)
         for key, task in live.items():
             if self.tasks.listening(task):
                 continue
@@ -130,9 +149,9 @@ class Asker:
     async def _look_at_threads(self) -> None:
         def forget(live: set[str]) -> None:
             for key in [key for key, item in self.items.items() if not item["voice"] and key not in live]:
-                del self.items[key]
+                self._drop(key)
 
-        if not (self.settings.ask_aloud and self.settings.ask_projects):
+        if not ((self.settings.ask_aloud or self.settings.ask_phone) and self.settings.ask_projects):
             return forget(set())
         machine = self.machine()
         if machine is None:
@@ -187,6 +206,10 @@ class Asker:
             task = self._task(key) if item["voice"] else None
             if not item.get("dropped") and item["due"] <= now and not (task and self.tasks.listening(task)):
                 due[key] = item
+        if not self.settings.ask_aloud:
+            silent = {key: item for key, item in due.items() if not item["voice"]}
+            await self._notify(silent)
+            due = {key: item for key, item in due.items() if key not in silent}
         if not due:
             return
         if not await self.news.may_speak():
@@ -217,21 +240,73 @@ class Asker:
     async def _notify(self, items: dict[str, Item], aloud: bool = False) -> None:
         """One notification for each question, however often it is asked."""
         for key, item in items.items():
-            if item.get("notified"):
+            if item.get("notified") or not (item["voice"] or self.settings.ask_phone):
+                continue
+            task = self._task(key) if item["voice"] else None
+            request = item if not item["voice"] else task.question if task else None
+            if request is None:
                 continue
             item["notified"] = True
+            item.setdefault("tag", secrets.token_hex(8))
             self._save()
             language = await self._language(item)
-            questions = self._questions(key, item)
-            if questions:
-                heading = f"{speech.say(language, 'title_question')}: {item['title']}"
-                await (self.news.tell if aloud else self.news.send)(heading, question_text(questions[0], language))
+            number = len(request.get("given", {}))
+            question = request["questions"][number]
+            heading = f"{speech.say(language, 'title_question')}: {item['title']}"
+            text = question_text(question, language)
+            shown = buttons(question, item["tag"], number, language)
+            if aloud:
+                await self.news.tell(heading, text, buttons=shown)
+            else:
+                await self.news.send(heading, text, shown)
 
-    def _questions(self, key: str, item: Item) -> list[dict[str, Any]]:
-        if not item["voice"]:
-            return item["questions"]
-        task = self._task(key)
-        return task.question["questions"] if task and task.question else []
+    async def phone(self, action: str, text: str) -> None:
+        """A button on a phone was pressed. ``text``: what was typed."""
+        pressed = BUTTON.fullmatch(action)
+        found = pressed and next((k for k, item in self.items.items() if item.get("tag") == pressed[1]), None)
+        if not pressed or not found or found in self._answering:
+            return
+        key, item = found, self.items[found]
+        self._answering.add(key)
+        try:
+            await self._phone(key, item, int(pressed[2]), pressed[3], text.strip())
+        except PROBLEMS as err:
+            _LOGGER.warning("The answer from a phone did not arrive: %s", err)
+            if self.items.get(key) is item:
+                language = await self._language(item)
+                await self.news.send(item["title"], speech.say(language, "not_sent_phone"))
+                item["notified"] = False
+                await self._notify({key: item})
+        finally:
+            self._answering.discard(key)
+            self._save()
+            await self._clear()
+
+    async def _phone(self, key: str, item: Item, number: int, choice: str, text: str) -> None:
+        request = await self._still_open(key, item)
+        if request is None:
+            return self._drop(key)
+        if number != len(request.get("given", {})):
+            return  # An old notification, about a question that is answered.
+        if choice != "say":
+            options = labels_of(request["questions"][number])
+            text = options[int(choice)] if int(choice) < len(options) else ""
+        if not text:
+            item["notified"] = False
+            return await self._notify({key: item})
+        language = await self._language(item)
+        if item["voice"]:
+            task = self._task(key)
+            following = await self.tasks.give(task, text, language, typed=True) if task else None
+        else:
+            following = take(item, text, language, typed=True)
+            if following is None:
+                await self._respond(key, item, item.pop("given"))
+        if following is None:
+            return self._drop(key)
+        item["notified"] = False
+        self._later(item)  # Not aloud at the same time.
+        await self._notify({key: item})
 
     async def _language(self, item: Item) -> str | None:
         return item.get("language") or await self.news.language()
@@ -255,7 +330,7 @@ class Asker:
                 one, item = waiting[0]
                 answer = await self._one(place, one, item, len(group) > 1)
                 if answer is None:
-                    self.items.pop(one, None)
+                    self._drop(one)
                 elif answer[0] == "screen":
                     item["dropped"] = True
                 else:
@@ -278,6 +353,7 @@ class Asker:
     async def _one(self, place: str, key: str, item: Item, named: bool) -> Later | None:
         """Ask one request's questions. None: that request is finished."""
         language = await self._language(item)
+        asked_for = key
         request = await self._still_open(key, item)
         if request is None:
             return None
@@ -289,7 +365,13 @@ class Asker:
             task = self._task(key) if item["voice"] else None
             if task:
                 task.asked_at = item["asked"] = time.time()
+            number = len(request.get("given", {}))
             said = await self.news.ask(place, text)
+            if self.items.get(key) is not item and key == asked_for:
+                return None  # Answered on a phone meanwhile.
+            if len(request.get("given", {})) != number:
+                text = question_text(request["questions"][len(request["given"])], language)
+                continue
             if not said:
                 return "no", None
             current = request["questions"][len(request.get("given", {}))]
@@ -344,11 +426,32 @@ class Asker:
         answers = item.pop("given")
         if await self._still_open(key, item) is None:
             return None
+        await self._respond(key, item, answers)
+        await self.news.say(place, speech.say(language, "answered"))
+        return None
+
+    async def _respond(self, key: str, item: Item, answers: dict[str, Any]) -> None:
         machine = self.machine()
-        assert machine is not None
+        if machine is None:
+            raise ToolProblem("The app is not signed in to your machine.")
         await machine.call(
             "t3_pending_request",
             {"action": "respond", "threadId": item["thread"], "requestId": key, "answers": answers},
         )
-        await self.news.say(place, speech.say(language, "answered"))
-        return None
+
+
+def labels_of(question: dict[str, Any]) -> list[str]:
+    return [str(option["label"]) for option in question.get("options") or [] if option.get("label")]
+
+
+def buttons(question: dict[str, Any], tag: str, number: int, language: str | None) -> dict[str, Any]:
+    """For Home Assistant's phone app. Android shows three, so typing an answer has to be one of those."""
+    name = f"T3HA_{tag}_{number}"
+    # A button is one answer, so more than one has to be typed.
+    options = [] if question.get("multiSelect") else labels_of(question)
+    shown = [
+        {"action": f"{name}_{place}", "title": speech.short_label(label)[:60]} for place, label in enumerate(options)
+    ]
+    typed = {"action": f"{name}_say", "title": speech.say(language, "reply"), "behavior": "textInput"}
+    shown.insert(2 if len(shown) > 3 else len(shown), typed)
+    return {"tag": tag, "actions": shown, "ttl": 0, "priority": "high"}

@@ -4,7 +4,8 @@ const conversation = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) 
 const STATES = { starting: "T3 Code is starting. The first time it is downloaded, which can take a few minutes.", updating: "T3 Code is being updated.", running: "T3 Code is running.", problem: "T3 Code is not running." };
 const TASKS = { running: "Working", question: "Has a question", approval: "Needs approval in T3 Code", completed: "Done", failed: "Failed", interrupted: "Stopped", cancelled: "Stopped", rolled_back: "Undone", lost: "Lost track" };
 const ACCESS = { "auto": "asks before risky actions", "auto-accept-edits": "edits files, asks before commands", "approval-required": "asks before every change", "full-access": "never asks", "read-only": "can only read" };
-const PLAIN = ["project", "effort", "speaker", "tts", "presence", "ask_satellite", "quiet_from", "quiet_to"];
+const PLAIN = ["project", "effort", "speaker", "tts", "presence", "ask_satellite", "morning", "control_address", "quiet_from", "quiet_to"];
+const SWITCHES = ["auto_update", "ask_aloud", "ask_phone", "summary", "entities", "control"];
 let settings = null, choices = { providers: [] }, relinking = false, accessChosen = false, chosenFor = null, lastProblem = "";
 
 async function api(name, data) {
@@ -57,9 +58,10 @@ function showSettings() {
   fill($("speaker"), choices.entities?.media_player || [], settings.speaker);
   fill($("tts"), choices.entities?.tts || [], settings.tts);
   fill($("presence"), choices.entities?.presence || [], settings.presence);
-  for (const name of ["quiet_from", "quiet_to", "reply_seconds", "ask_again"]) $(name).value = settings[name];
+  fill($("morning"), choices.entities?.presence || [], settings.morning);
+  for (const name of ["control_address", "quiet_from", "quiet_to", "reply_seconds", "ask_again"]) $(name).value = settings[name];
   fill($("ask_satellite"), choices.entities?.assist_satellite || [], settings.ask_satellite);
-  for (const name of ["auto_update", "ask_aloud"]) $(name).checked = settings[name];
+  for (const name of SWITCHES) $(name).checked = settings[name];
   const known = ["stable", "nightly"].includes(settings.channel);
   $("channel").value = known ? settings.channel : "exact";
   $("exact").value = known ? "" : settings.channel;
@@ -84,6 +86,8 @@ async function refresh() {
   $("questions-section").hidden = !now.linked;
   $("questions-problem").textContent = !now.questions ? "" : shown ? `Can't see your threads now: ${now.questions}` : "To see your threads, connect your machine again with “Show projects and threads” on.";
   $("questions-problem").hidden = !now.questions;
+  for (const id of ["agents-section", "control-section"]) $(id).hidden = !now.linked;
+  $("control-problem").textContent = now.home ? `Not working yet: ${now.home}` : ""; $("control-problem").hidden = !now.home;
   $("recent").hidden = !now.tasks.length;
   if (now.linked) {
     $("machine").textContent = now.link?.label || "Linked machine";
@@ -143,7 +147,7 @@ async function save(change) {
 }
 for (const name of PLAIN) $(name).addEventListener("change", () => save({ [name]: $(name).value }));
 for (const name of ["reply_seconds", "ask_again"]) $(name).addEventListener("change", () => save({ [name]: Number($(name).value) }));
-for (const name of ["auto_update", "ask_aloud"]) $(name).addEventListener("change", () => save({ [name]: $(name).checked }));
+for (const name of SWITCHES) $(name).addEventListener("change", () => save({ [name]: $(name).checked }));
 for (const name of ["notify", "ask_projects"]) $(name).addEventListener("change", () => save({ [name]: [...$(name).querySelectorAll("input:checked")].map((box) => box.value) }));
 $("model").addEventListener("change", () => {
   efforts("");

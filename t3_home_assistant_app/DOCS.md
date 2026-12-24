@@ -55,6 +55,7 @@ T3 Code's own **Add environment** also works, but only for the browser you do it
 | "Continue with the last task and add a test" | Goes on with the last one |
 | "What are you doing?" | Names the running tasks |
 | "Stop" | Stops this task, or else the last one |
+| "What did I miss?" | Tells what is done, what failed and what waits for you |
 
 The app understands these fixed sentences in English and Dutch. Other requests can be in any language your agent speaks.
 
@@ -82,6 +83,55 @@ the app stops asking. You get one notification for each question. In quiet time 
   them, with full access. It only uses it to find questions and to answer them.
 - Agents ask better questions with the **Instruction for your agents** from that page in their CLAUDE.md or AGENTS.md.
 
+### On your phone
+
+Choose your phone at **Also send to** (it is there when it has the Home Assistant app). A question then comes with its
+options as buttons, and **Answer** to type your own. Android shows three buttons: with four options, type the other ones.
+The notification goes away when the question is answered somewhere else.
+
+With **Ask questions from my threads aloud** off and **Send them to my phone** on, questions only go to your phone.
+Whoever holds the phone can answer. Approvals are still given in T3 Code only.
+
+## What did I miss?
+
+It tells about the time since you last asked, or the last day the first time. Ask again within five minutes to hear the
+same. What you settled in T3 Code is left out. With **"What did I miss?" about all my threads** off, it only knows the
+tasks you gave by voice.
+
+**Tell me in the morning** says it once by itself, between 4:00 and 12:00 and after quiet time, when the sensor or person
+you choose turns on or comes home. When there is nothing to tell, it stays silent. A satellite that can't speak
+announcements needs a **Speaker** and a **Voice** on the page.
+
+## Entities and events
+
+Turn on **Show it in Home Assistant** for:
+
+| Entity | State |
+| --- | --- |
+| `sensor.t3_code_running` | How many threads are running, with their titles in `threads` |
+| `sensor.t3_code_waiting` | How many wait for you, with their titles in `threads` |
+| `binary_sensor.t3_code_needs_you` | On when one waits for you |
+| `sensor.t3_code_last_result` | `completed`, `failed`, `interrupted` or `cancelled`, with `title`, `text` and `ended` |
+
+| Event | Data |
+| --- | --- |
+| `t3_code_finished` | `title`, `status`, `text`, `thread_id` |
+| `t3_code_needs_you` | `title`, `thread_id` |
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: t3_code_finished
+    event_data:
+      status: failed
+```
+
+They are about all your threads when your machine is connected with **Show projects and threads** on, else about voice
+tasks. Everyone who uses this Home Assistant can see them, not only administrators. They are looked at every 15 seconds,
+and can't be renamed in Home Assistant.
+
+An automation can also start a task: use the action `conversation.process` with this app's agent.
+
 ## News about tasks
 
 A result is spoken on the satellite you asked, unless it is quiet time or nobody is home (if you set that).
@@ -95,8 +145,18 @@ stays on its version until stable catches up.
 
 ## Let tasks use Home Assistant
 
-The app does not give your T3 Code machine access to Home Assistant. If you want tasks to control your home, add Home
-Assistant's MCP server to T3 Code on that machine yourself.
+Turn on **Let agents control my home**. The app then adds itself to T3 Code on your machine, as the MCP server
+`t3-home-assistant-app`. Threads you start after that can find entities, read them and run actions on them. Your machine
+must be connected with **Show projects and threads** on.
+
+- **It is for every agent on that machine**, not only for voice tasks.
+- Agents see and use **only what you expose** to voice assistants, under **Settings > Voice assistants > Expose**. Look at
+  that list first: it can have locks, garage doors, or scripts that do more.
+- Whether an agent asks you before it does something depends on the access its thread has in T3 Code.
+- An agent can be misled by what it reads, such as a web page. Don't expose what must never go wrong.
+- Your machine reaches the app at port 8098 of Home Assistant, over plain http on your own network. Don't open that port
+  to the internet. The app uses its own key for this, not a Home Assistant token. The key is in T3 Code's settings on your
+  machine, and ends when you turn this off.
 
 ## Remove the link
 

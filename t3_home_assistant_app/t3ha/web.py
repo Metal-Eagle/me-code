@@ -71,6 +71,7 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
                 "ahead": app.ahead,
                 "page": f"{MOUNT[1:]}/",
                 "questions": app.asker.problem,
+                "home": app.home.problem,
                 "links": [{"id": short(one["environmentId"]), "name": one.get("label", "")} for one in app.links],
                 "machine": short(app.settings.machine),
                 "shown": sorted(short(one) for one in app.environments.known),
@@ -149,6 +150,7 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
         channel = app.settings.channel
         app.settings.change(data)
         app.save()
+        app.changed(data)
         if app.settings.channel != channel:
             app.newest = ""
         return web.json_response({})

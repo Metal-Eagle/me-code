@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+- Answer agents' questions on your phone: the notification has the options as buttons, and one to type an answer. It
+  goes away when the question is answered somewhere else.
+- **Send them to my phone** also works without asking aloud. It is on, for the projects you chose under
+  **Questions from agents**.
+- "What did I miss?" tells what is done, what failed and what waits for you. If you want, once by itself in the morning.
+- **Show it in Home Assistant**: entities and events about what your agents do, for dashboards and automations. Off until
+  you turn it on.
+- **Let agents control my home**: only what you expose to voice assistants. Off until you turn it on.
+
 ## 0.6.0
 
 - Questions from your own threads can be asked aloud, and your answer goes to T3 Code. Off until you turn it on under

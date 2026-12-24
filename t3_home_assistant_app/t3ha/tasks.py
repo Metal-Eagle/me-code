@@ -7,7 +7,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
@@ -80,6 +80,8 @@ class Tasks:
         """Threads someone is waiting for at a satellite right now."""
         self.on_question: Callable[[], None] = lambda: None
         """Called when a task has a question and nobody is waiting for it."""
+        self.missed: Callable[[str | None], Awaitable[str]] | None = None
+        """What to say to "What did I miss?"."""
         self._background: set[asyncio.Task[Any]] = set()
         self._projects: tuple[float, str, dict[str, str]] = (0.0, "", {})
         known = {f.name for f in fields(Task)}
@@ -159,6 +161,8 @@ class Tasks:
             return await self._stop(task, language)
         if speech.is_status(text):
             return self._status(language)
+        if self.missed and speech.is_missed(text):
+            return Reply(await self.missed(language))
         asked = task if task and task.status == "question" else self._just_asked(conversation, device, satellite)
         if asked is not None:
             asked.conversation = conversation or asked.conversation
@@ -247,12 +251,22 @@ class Tasks:
     async def answer(self, task: Task, text: str, language: str | None) -> Reply:
         """Take an answer. T3 Code wants all questions of a request answered at once."""
         began = asyncio.get_running_loop().time()
+        following = await self.give(task, text, language)
+        if following is not None:
+            return Reply(following, listen=True)
+        reply = await self._wait(task, language, began)
+        if task.status == "running":
+            return Reply(speech.say(language, "answered"))
+        return reply
+
+    async def give(self, task: Task, text: str, language: str | None, typed: bool = False) -> str | None:
+        """Take an answer, and send it when it is the last one. Returns what to ask next, if anything."""
         assert task.question is not None
-        following = take(task.question, text, language)
+        following = take(task.question, text, language, typed)
         if following is not None:
             task.asked_at = time.time()
             self._save()
-            return Reply(following, listen=True)
+            return following
         given = task.question["given"]
         try:
             await self.client.call(
@@ -271,10 +285,7 @@ class Tasks:
         task.status, task.question, task.changed = "running", None, time.time()
         self._save()
         self._follow(task)
-        reply = await self._wait(task, language, began)
-        if task.status == "running":
-            return Reply(speech.say(language, "answered"))
-        return reply
+        return None
 
     async def _wait(self, task: Task, language: str | None, began: float) -> Reply:
         """Give the task a moment, and say how far it is. ``began``: when the request came in."""
@@ -511,16 +522,18 @@ class Tasks:
         return selection
 
 
-def take(request: dict[str, Any], text: str, language: str | None) -> str | None:
+def take(request: dict[str, Any], text: str, language: str | None, typed: bool = False) -> str | None:
     """Put what was said in ``request["given"]``. Returns what to ask next, or None when all is answered.
 
-    Words that are none of the options are said back once, as they may have been misheard.
+    Words that are none of the options are said back once, as they may have been misheard. ``typed`` ones are not.
     """
     questions, given = request["questions"], request.setdefault("given", {})
     current = questions[len(given)]
     heard = request.pop("heard", None)
     answer = speech.option_for(current, text)
-    if heard is not None:
+    if typed:
+        pass
+    elif heard is not None:
         verdict = speech.agreed(text)
         rest = re.sub(r"^\W*(no|nee)\b[\s,.]*", "", text, flags=re.I)
         if verdict is True:

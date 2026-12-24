@@ -91,14 +91,19 @@ class FakeT3:
 class FakeNews:
     def __init__(self):
         self.told, self.sent, self.said, self.asked = [], [], [], []
+        self.buttons, self.cleared = [], []
         self.replies = []
         self.loud = True
 
-    async def tell(self, title, text, satellite=None):
+    async def tell(self, title, text, satellite=None, buttons=None):
         self.told.append((title, text, satellite))
 
-    async def send(self, title, text):
+    async def send(self, title, text, buttons=None):
         self.sent.append((title, text))
+        self.buttons.append(buttons)
+
+    async def clear(self, tag):
+        self.cleared.append(tag)
 
     async def may_speak(self):
         return self.loud
@@ -113,6 +118,7 @@ class FakeNews:
 
     async def say(self, place, text):
         self.said.append(text)
+        return True
 
     async def language(self):
         return "en"

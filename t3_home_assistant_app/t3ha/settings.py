@@ -14,6 +14,7 @@ from .runtime import CHANNELS, VERSION
 ACCESS = ("approval-required", "auto-accept-edits", "auto", "full-access")
 ENTITY = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 SATELLITE = re.compile(r"assist_satellite\.[a-z0-9_]+|[0-9a-f]{32}")
+HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}|[0-9a-fA-F:]{2,45}")
 CLOCK = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 
 
@@ -39,11 +40,23 @@ class Settings:
     """Speak only while this is on or home."""
     ask_aloud: bool = False
     """Ask the questions of the user's own threads too, in ``ask_projects``."""
+    ask_phone: bool = True
+    """Send the questions of those projects too, with buttons on a phone."""
     ask_projects: list[str] = field(default_factory=list)
     ask_satellite: str = ""
     """An Assist satellite, or the device id of a Voice Incubator satellite."""
     ask_again: int = 15
     """Minutes until it asks again, after no or no answer."""
+    summary: bool = False
+    """Tell about the user's own threads too, at "What did I miss?"."""
+    morning: str = ""
+    """Tell it once in the morning, when this turns on or comes home."""
+    entities: bool = False
+    """Show what the agents do as entities and events in Home Assistant."""
+    control: bool = False
+    """Let agents on the machine control the home. See home.py."""
+    control_address: str = ""
+    """Where the machine finds Home Assistant. Empty: what Home Assistant says itself."""
     quiet_from: str = "22:00"
     quiet_to: str = "07:00"
 
@@ -69,9 +82,11 @@ class Settings:
             raise ValueError("ask_projects has something that is not a project.")
         if merged["ask_satellite"] and not SATELLITE.fullmatch(merged["ask_satellite"]):
             raise ValueError("ask_satellite is not a satellite.")
-        for name in ("speaker", "tts", "presence"):
+        for name in ("speaker", "tts", "presence", "morning"):
             if merged[name] and not ENTITY.fullmatch(merged[name]):
                 raise ValueError(f"{name} is not an entity.")
+        if merged["control_address"] and not HOST.fullmatch(merged["control_address"]):
+            raise ValueError("Fill in only a name or an IP address, such as 192.168.1.20.")
         if not all(isinstance(n, str) and ENTITY.fullmatch(n) for n in merged["notify"]):
             raise ValueError("notify has something that is not an action or entity.")
         for name in ("quiet_from", "quiet_to"):

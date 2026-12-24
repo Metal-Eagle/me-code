@@ -12,9 +12,11 @@ from urllib.parse import parse_qs, urlsplit
 import aiohttp
 
 from .asker import Asker
+from .board import Board
 from .client import Client, MachineClient, ToolProblem
 from .environments import Environments
 from .ha import HomeAssistant
+from .home import Home
 from .news import News
 from .proxy import Proxy
 from .runtime import CHANNELS, Runtime, RuntimeProblem, older, scrub
@@ -45,6 +47,10 @@ class App:
         self.tasks = Tasks(self.client, self.settings, news, Store(data / "tasks.json"))
         self._machine: MachineClient | None = None
         self.asker = Asker(self.tasks, news, self.settings, Store(data / "questions.json"), self.machine)
+        self.board = Board(self.ha, self.tasks, news, self.settings, Store(data / "board.json"), self.machine)
+        self.home = Home(self.ha, self.settings, Store(data / "home.json"), self._signed_in)
+        self._ears: asyncio.Task[None] | None = None
+        self._helpers: set[asyncio.Task[None]] = set()
         self.state = "starting"
         """starting, updating, running or problem."""
         self.problem = ""
@@ -67,8 +73,68 @@ class App:
     def start(self) -> None:
         self._keeper = asyncio.create_task(self._keep())
         self.asker.start()
+        self.board.start()
+        self._listen_again()
+
+    def _listen_again(self) -> None:
+        if self._ears:
+            self._ears.cancel()
+        self._ears = asyncio.create_task(self._listen()) if self.ha.available else None
+
+    async def _listen(self) -> None:
+        """Hear from Home Assistant what is pressed on a phone, and who is up."""
+        wanted: list[dict[str, Any]] = [
+            {"type": "subscribe_events", "event_type": "mobile_app_notification_action"},
+        ]
+        if self.settings.morning:
+            trigger = {"platform": "state", "entity_id": self.settings.morning, "to": ["on", "home"]}
+            wanted.append({"type": "subscribe_trigger", "trigger": trigger})
+        wait = 5
+        while True:
+            try:
+                async for number, event in self.ha.events(*wanted):
+                    if number < 0:
+                        wait = 5
+                        self.board.wake()  # Home Assistant may have restarted.
+                    elif number == 0:
+                        data = event.get("data") or {}
+                        self._help(self.asker.phone(str(data.get("action", "")), str(data.get("reply_text") or "")))
+                    else:
+                        self._help(self.board.someone_is_up())
+            except (aiohttp.ClientError, TimeoutError, TypeError, ValueError) as err:
+                _LOGGER.info("Can't listen to Home Assistant right now: %s", err)
+            await asyncio.sleep(wait)
+            wait = min(wait * 2, 60)
+
+    def _help(self, work: Any) -> None:
+        async def safe() -> None:
+            try:
+                await work
+            except (ToolProblem, RuntimeProblem, aiohttp.ClientError, TimeoutError) as err:
+                _LOGGER.warning("Could not do that: %s", err)
+            except Exception:
+                _LOGGER.exception("Something went wrong")
+
+        job = asyncio.create_task(safe())
+        self._helpers.add(job)
+        job.add_done_callback(self._helpers.discard)
+
+    def changed(self, new: dict[str, Any]) -> None:
+        """Do at once what a changed setting asks for."""
+        if "morning" in new:
+            self._listen_again()
+        if "entities" in new:
+            self.board.wake()
+        if {"control", "control_address"} & set(new):
+            self._help(self.home.look())
 
     async def close(self) -> None:
+        jobs = [job for job in (self._ears, *self._helpers) if job]
+        for job in jobs:
+            job.cancel()
+        await asyncio.gather(*jobs, return_exceptions=True)
+        await self.home.close()
+        await self.board.close()
         if self._keeper:
             self._keeper.cancel()
             await asyncio.gather(self._keeper, return_exceptions=True)
@@ -96,6 +162,7 @@ class App:
                     linked = self.link is not None and self.link["status"] == "reachable"
                     next_link = loop.time() + (LINK_USE_EVERY if linked else CHECK_EVERY)
                 await self.environments.renew()
+                await self.home.look()
                 fails = 0
             except (RuntimeProblem, ToolProblem) as err:
                 fails += 1
@@ -193,10 +260,17 @@ class App:
             self._machine = MachineClient(self.environments, machine, self._session)
         return self._machine
 
+    def _signed_in(self, machine: str) -> MachineClient | None:
+        if machine == self.settings.machine:
+            return self.machine()
+        return MachineClient(self.environments, machine, self._session) if machine in self.environments.known else None
+
     def _use(self, machine: str) -> None:
         if self.settings.machine != machine:
             self.tasks.forget_machine()
             self.asker.forget()
+            self.board.forget()
+            self.settings.control = False
             self.settings.ask_projects = []
             self.settings.machine = machine
             self.settings.project = self.settings.provider = self.settings.model = self.settings.effort = ""
@@ -248,8 +322,11 @@ class App:
     async def disconnect(self) -> None:
         async with self._busy:
             if self.settings.machine:
+                self.settings.control = False
+                await self.home.look()  # While the app is still signed in there.
                 self.tasks.forget_machine()
                 self.asker.forget()
+                self.board.forget()
                 await self._unlink(self.settings.machine)
                 self.environments.remove(self.settings.machine)
             self.links = [link for link in self.links if link["environmentId"] != self.settings.machine]

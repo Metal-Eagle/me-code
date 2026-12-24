@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from datetime import datetime, time
+from typing import Any
 
 import aiohttp
 
@@ -13,6 +14,7 @@ from .ha import HomeAssistant
 from .settings import Settings
 
 _LOGGER = logging.getLogger(__name__)
+PHONE = "notify.mobile_app_"
 PROBLEMS = (aiohttp.ClientError, TimeoutError)
 
 
@@ -37,9 +39,11 @@ class News:
             return await self.ha.state(self.settings.presence) in ("on", "home")
         return True
 
-    async def tell(self, title: str, text: str, satellite: str | None = None) -> None:
+    async def tell(
+        self, title: str, text: str, satellite: str | None = None, buttons: dict[str, Any] | None = None
+    ) -> None:
         """Say it, and send it. Every way is tried; one that fails doesn't stop the others."""
-        await asyncio.gather(self._speak(text, satellite), self.send(title, text))
+        await asyncio.gather(self._speak(text, satellite), self.send(title, text, buttons))
 
     async def place(self, *wanted: str | None) -> str | None:
         """The first that can ask and listen: an Assist satellite, or a Voice Incubator device."""
@@ -66,8 +70,8 @@ class News:
             return None
         return (answer or {}).get("sentence") or None
 
-    async def say(self, place: str, text: str) -> None:
-        await self._speak(text, place)
+    async def say(self, place: str, text: str) -> bool:
+        return await self._speak(text, place)
 
     async def language(self) -> str | None:
         """Home Assistant's own, for a question that was not started by voice."""
@@ -91,12 +95,20 @@ class News:
             )
         return False
 
-    async def send(self, title: str, text: str) -> None:
+    async def send(self, title: str, text: str, buttons: dict[str, Any] | None = None) -> None:
+        """``buttons``: what Home Assistant's phone app needs to show them. Other ways can't."""
         sent = False
         for target in self.settings.notify:
-            sent |= await self._try(target, {"title": title, "message": text})
+            more = {"data": buttons} if buttons and target.startswith(PHONE) else {}
+            sent |= await self._try(target, {"title": title, "message": text, **more})
         if not sent:
             await self._try("persistent_notification.create", {"title": title, "message": text})
+
+    async def clear(self, tag: str) -> None:
+        """Take a notification off the phones."""
+        for target in self.settings.notify:
+            if target.startswith(PHONE):
+                await self._try(target, {"message": "clear_notification", "data": {"tag": tag}})
 
     async def _try(self, action: str, data: dict) -> bool:
         try:
