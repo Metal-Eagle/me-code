@@ -20,7 +20,7 @@ async def test_quick_answer_and_follow_up(tasks, t3):
 
 
 async def test_project_and_chosen_model(tasks, t3):
-    tasks.settings.change({"wait_seconds": 5, "provider": "agent", "model": "big-opus", "effort": "low"})
+    tasks.settings.change({"reply_seconds": 5, "provider": "agent", "model": "big-opus", "effort": "low"})
     await tasks.handle("In the garden app, fix the clock")
     launch = t3.of("t3_thread_launch")[0]
     assert launch["projectId"] == "p1" and "scratch" not in launch and launch["title"] == "fix the clock"
@@ -40,6 +40,43 @@ async def test_long_task_is_told_later(tasks, t3, news, until):
 async def test_quick_answer_is_not_told_twice(tasks, news):
     await tasks.handle("Quick", "c1")
     assert news.told == []
+
+
+async def test_agent_says_first_what_it_will_do(tasks, t3, news, until):
+    t3.script = {"lamp": [("running", "Yes, I'll **fix** the lamp."), ("completed", "The lamp works.")]}
+    began = time.monotonic()
+    reply = await tasks.handle("Fix the lamp", "c1")
+    assert reply.text == "Yes, I'll fix the lamp." and not reply.listen
+    assert time.monotonic() - began < tasks.settings.reply_seconds + 0.1
+    t3.threads["t1"]["steps"].pop(0)
+    await until(lambda: news.told)
+    assert news.told[0][1].endswith("The lamp works.")
+
+
+async def test_answer_said_just_before_the_end_is_not_told_twice(tasks, t3, news, until):
+    t3.script = {"capital": [("running", "Paris."), ("completed", "Paris.")]}
+    assert (await tasks.handle("What is the capital?", "c1")).text == "Paris."
+    t3.threads["t1"]["steps"].pop(0)
+    await until(lambda: not tasks.busy)
+    assert not news.told
+
+
+async def test_long_or_missing_opening_gives_the_fixed_sentence(tasks, t3):
+    t3.script = {"story": [("running", "word " * 100)]}
+    assert "I'm on it" in (await tasks.handle("Tell a story")).text
+
+
+async def test_ends_while_the_opening_is_read(tasks, t3, news, monkeypatch):
+    t3.script = {"lamp": [("running", "I'll do it.")]}
+
+    async def opening(task, until):
+        task.answer = "It works."
+        tasks._end(task, "completed")
+        tasks._report(task)
+        return "I'll do it."
+
+    monkeypatch.setattr(tasks, "_opening", opening)
+    assert (await tasks.handle("Fix the lamp")).text == "It works." and not news.told
 
 
 async def test_stop(tasks, t3, news):

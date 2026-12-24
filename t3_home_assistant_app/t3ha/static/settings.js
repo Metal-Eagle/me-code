@@ -44,7 +44,7 @@ function showSettings() {
   fill($("speaker"), choices.entities?.media_player || [], settings.speaker);
   fill($("tts"), choices.entities?.tts || [], settings.tts);
   fill($("presence"), choices.entities?.presence || [], settings.presence);
-  for (const name of ["quiet_from", "quiet_to", "wait_seconds"]) $(name).value = settings[name];
+  for (const name of ["quiet_from", "quiet_to", "reply_seconds"]) $(name).value = settings[name];
   $("auto_update").checked = settings.auto_update;
   const known = ["stable", "nightly"].includes(settings.channel);
   $("channel").value = known ? settings.channel : "exact";
@@ -129,7 +129,7 @@ async function save(change) {
   try { await api("settings", change); settings = { ...settings, ...change }; $("saved").textContent = "Saved"; } catch (error) { problem(error.message); }
 }
 for (const name of PLAIN) $(name).addEventListener("change", () => save({ [name]: $(name).value }));
-$("wait_seconds").addEventListener("change", () => save({ wait_seconds: Number($("wait_seconds").value) }));
+$("reply_seconds").addEventListener("change", () => save({ reply_seconds: Number($("reply_seconds").value) }));
 $("auto_update").addEventListener("change", () => save({ auto_update: $("auto_update").checked }));
 $("notify").addEventListener("change", () => save({ notify: [...$("notify").querySelectorAll("input:checked")].map((box) => box.value) }));
 $("model").addEventListener("change", () => {

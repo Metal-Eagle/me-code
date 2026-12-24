@@ -5,9 +5,13 @@ from __future__ import annotations
 import re
 
 MAX_SPOKEN = 600
+MAX_OPENING = 200
+"""A longer first message is not a quick \"I'm going to do that\"."""
 
 NOTE = (
     "[Sent by voice through Home Assistant. Speech recognition may have misheard words. "
+    "If you can answer at once, just answer. Otherwise first write one short sentence that says what you are "
+    "going to do, before you use any tool: it is read aloud right away. Then go on with the task. "
     "End with one final message of one or two short sentences that can be read aloud: no "
     "markdown, code or links. Answer in the language of the request.]"
 )

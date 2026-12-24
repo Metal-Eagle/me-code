@@ -49,8 +49,8 @@
         <span class="select"><select id="model"><option value="">Automatic</option></select></span></label>
       <label class="row"><span class="what"><span class="name">Effort</span></span>
         <span class="select"><select id="effort"><option value="">Default</option></select></span></label>
-      <label class="row"><span class="what"><span class="name">Wait for an answer</span><span class="hint">Seconds. After that it says “I'm on it” and tells you when it's done.</span></span>
-        <input id="wait_seconds" type="number" min="3" max="50"></label>
+      <label class="row"><span class="what"><span class="name">Reply within</span><span class="hint">Seconds. When there is no answer yet, it says what it is going to do, and tells you when it's done.</span></span>
+        <input id="reply_seconds" type="number" min="3" max="50"></label>
       <form id="try" class="row"><label class="what" for="say"><span class="name">Try it</span><span class="hint">Type what you would say.</span></label>
         <span class="actions"><input id="say" autocomplete="off" placeholder="What is the capital of France?" required><button>Send</button></span></form>
       <p id="answer" class="row" role="status"></p>

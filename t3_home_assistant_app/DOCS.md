@@ -5,7 +5,8 @@
 T3 Code's own web interface in Home Assistant's sidebar, and tasks by voice.
 
 Say something to a voice satellite, and an agent on your own T3 Code machine does it.
-A short question is answered at once. For a long task you hear "I'm on it", and later how it went.
+A short question is answered at once. For a longer task you hear within about five seconds what the agent is going to
+do, or else "I'm on it", and later how it went.
 
 ## Read this first
 
@@ -88,5 +89,6 @@ Home Assistant's backups contain the link and the sign-in. Keep them as safe as 
   **App settings**, a few seconds after you open T3 Code's settings.
 - **"I can't reach your T3 Code machine":** is it on, and does its address work from Home Assistant?
   T3 Code must listen on your network, not only on `localhost`.
-- **Every answer is "I'm on it":** choose a faster model, or a longer wait, on the page.
+- **Every answer is "I'm on it":** the agent has not said anything yet by then. Choose a faster model, or a higher
+  **Reply within**, on the page.
 - **No spoken news:** the satellite must support announcements. Otherwise choose a speaker and a voice on the page.

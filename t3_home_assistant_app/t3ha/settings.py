@@ -28,8 +28,8 @@ class Settings:
     provider: str = ""
     model: str = ""
     effort: str = ""
-    wait_seconds: int = 20
-    """How long a question may take before the app says it goes on by itself."""
+    reply_seconds: int = 5
+    """Within this time something is said: the answer, or that the agent is going to do it."""
     speaker: str = ""
     """A media player for news, when the satellite that asked can't be used."""
     tts: str = ""
@@ -53,7 +53,7 @@ class Settings:
                 raise ValueError(f"{name} is too long.")
         if merged["channel"] not in CHANNELS and not VERSION.fullmatch(merged["channel"]):
             raise ValueError("Choose stable, nightly or an exact version.")
-        if not 3 <= merged["wait_seconds"] <= 50:
+        if not 3 <= merged["reply_seconds"] <= 50:
             raise ValueError("Waiting must be between 3 and 50 seconds.")
         for name in ("speaker", "tts", "presence"):
             if merged[name] and not ENTITY.fullmatch(merged[name]):

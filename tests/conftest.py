@@ -62,8 +62,9 @@ class FakeT3:
         if tool == "t3_thread_read":
             read = {"pendingQuestionRequestIds": ["q1"] if step == "question" else []}
             read["pendingRequestCount"] = int(step in ("question", "approval"))
-            text = value if step == "completed" else ""
-            items = [{"type": "assistant_message", "runId": thread["run"], "text": text, "position": 1}]
+            text = value if step in ("completed", "running") else ""
+            message = {"type": "assistant_message", "runId": thread["run"], "status": "completed"}
+            items = [{"type": "user_message", "position": 0}, {**message, "text": text, "position": 1}]
             return {"thread": read, "items": items}
         if tool == "t3_pending_request":
             if a["action"] == "respond":
@@ -99,7 +100,7 @@ def news():
 @pytest.fixture
 async def tasks(t3, news, tmp_path):
     settings = Settings(machine="m1")
-    settings.wait_seconds = 0.2
+    settings.reply_seconds = 0.2
     made = Tasks(t3, settings, news, Store(tmp_path / "tasks.json"))
     yield made
     await made.close()

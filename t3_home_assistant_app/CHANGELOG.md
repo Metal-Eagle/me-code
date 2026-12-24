@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- You hear something within about five seconds: the answer, or else the agent's own short "I'm going to do that". It then
+  goes on with the task and tells you how it went.
+- **Reply within** replaces **Wait for an answer**, and starts at 5 seconds. A wait you chose before is not kept.
+- New logo: T3 in a house.
+
 ## 0.4.0
 
 - The app's settings are now in T3 Code's own settings, under **Home Assistant**, and look the same. The bar on top is gone.

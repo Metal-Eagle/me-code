@@ -59,7 +59,7 @@ async def test_page(app, aiohttp_client):
     assert "secret-machine-id" not in await (await client.get("/api/state")).text()
     assert (await client.post("/api/settings", json={"channel": "nightly"})).status == 200
     assert load_settings(app.store).channel == "nightly"
-    for bad in ({"machine": "x"}, {"wait_seconds": 500}, {"notify": ["a b"]}, {"channel": "../x"}, {"new": 1}, []):
+    for bad in ({"machine": "x"}, {"reply_seconds": 500}, {"notify": ["a b"]}, {"channel": "../x"}, {"new": 1}, []):
         assert (await client.post("/api/settings", json=bad)).status == 400
     assert (await client.post("/api/settings", data='{"channel":"stable"}')).status == 415
     assert (await client.post("/api/ask", json={"text": "hi"})).status == 400

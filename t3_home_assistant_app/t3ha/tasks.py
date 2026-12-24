@@ -25,6 +25,8 @@ GIVE_UP = 24 * 3600
 """Seconds a machine may be away before a task on it is given up."""
 ANSWER_WINDOW = 180
 """Seconds after a question in which a new conversation can be its answer."""
+AT_ONCE = 5
+"""A run that ends this soon after its first message was read aloud had nothing more to say."""
 PROBLEMS = (ToolProblem, RuntimeProblem)
 
 
@@ -41,6 +43,9 @@ class Task:
     status: str = "running"
     """running, question, approval, or how it ended."""
     answer: str = ""
+    opening: str = ""
+    """The agent's first message, when that was said while it goes on."""
+    opened_at: float = 0.0
     question: dict[str, Any] | None = None
     """T3 Code's request: requestId and questions. ``given`` collects the answers."""
     asked_at: float = 0.0
@@ -141,6 +146,7 @@ class Tasks:
     async def _handle(
         self, text: str, conversation: str | None, device: str | None, satellite: str | None, language: str | None
     ) -> Reply:
+        began = asyncio.get_running_loop().time()
         task = self._in_conversation(conversation)
         if speech.is_stop(text):
             return await self._stop(task, language)
@@ -162,7 +168,7 @@ class Tasks:
         task.conversation, task.device, task.satellite = conversation, device, satellite
         task.language = language
         self._save()
-        return await self._wait(task, language)
+        return await self._wait(task, language, began)
 
     def _in_conversation(self, conversation: str | None) -> Task | None:
         if not conversation:
@@ -206,7 +212,7 @@ class Tasks:
             {"environmentId": task.machine, "threadId": task.thread, "message": f"{speech.NOTE}\n\n{text}"},
         )
         task.run, task.status, task.answer, task.question = sent["runId"], "running", "", None
-        task.told_approval = False
+        task.told_approval, task.opening = False, ""
         task.changed = time.time()
         self._follow(task)
 
@@ -233,6 +239,7 @@ class Tasks:
 
     async def _answer(self, task: Task, text: str, language: str | None) -> Reply:
         """Take an answer. T3 Code wants all questions of a request answered at once."""
+        began = asyncio.get_running_loop().time()
         assert task.question is not None
         questions, given = task.question["questions"], task.question.setdefault("given", {})
         current = questions[len(given)]
@@ -258,22 +265,25 @@ class Tasks:
         task.status, task.question, task.changed = "running", None, time.time()
         self._save()
         self._follow(task)
-        reply = await self._wait(task, language)
+        reply = await self._wait(task, language, began)
         if task.status == "running":
             return Reply(speech.say(language, "answered"))
         return reply
 
-    async def _wait(self, task: Task, language: str | None) -> Reply:
-        """Give the task a moment, and say how far it is."""
+    async def _wait(self, task: Task, language: str | None, began: float) -> Reply:
+        """Give the task a moment, and say how far it is. ``began``: when the request came in."""
+        limit = self.settings.reply_seconds
+        opening = ""
         event = self._events.setdefault(task.thread, asyncio.Event())
         self._listening.add(task.thread)
         try:
-            async with asyncio.timeout(self.settings.wait_seconds):
+            async with asyncio.timeout_at(began + limit * 0.8):
                 while task.status == "running":
                     event.clear()
                     await event.wait()
         except TimeoutError:
-            pass
+            # Still listening here, so a task that ends meanwhile is answered below.
+            opening = await self._opening(task, began + limit)
         finally:
             self._listening.discard(task.thread)
         if task.status == "question" and task.question:
@@ -283,9 +293,32 @@ class Tasks:
             task.told_approval = True
             return Reply(speech.say(language, "needs_approval", title=task.title))
         if task.status == "running":
+            if said := speech.spoken(opening, language):
+                task.opening, task.opened_at = opening, time.time()
+                self._save()
+                return Reply(said)
             return Reply(speech.say(language, "working"))
         text, _ = result_text(task, language)
         return Reply(text, listen=task.status == "completed" and text.endswith("?"))
+
+    async def _opening(self, task: Task, until: float) -> str:
+        """What the agent says it is going to do, if it already did. Never keeps anyone waiting."""
+        try:
+            async with asyncio.timeout_at(until):
+                items = await self._messages(task)
+        except (TimeoutError, *PROBLEMS):
+            return ""
+        asked = max((item["position"] for item in items if item.get("type") == "user_message"), default=-1)
+        said = [
+            item
+            for item in items
+            if item.get("type") == "assistant_message"
+            and item.get("runId") == task.run
+            and item.get("status") == "completed"
+            and item["position"] > asked
+        ]
+        text = min(said, key=lambda item: item["position"]).get("text", "") if said else ""
+        return text if len(text) <= speech.MAX_OPENING else ""
 
     # --------------------------------------------------------------- follow
 
@@ -373,11 +406,16 @@ class Tasks:
                     self._tell(task, "title_approval", reply.text)
                 return
 
-    async def _last_message(self, task: Task) -> str:
+    async def _messages(self, task: Task) -> list[dict[str, Any]]:
         read = await self.client.call(
             "t3_thread_read", {"environmentId": task.machine, "threadId": task.thread, "limit": 20, "runLimit": 1}
         )
-        said = [item for item in read.get("items", []) if item.get("type") == "assistant_message" and item.get("text")]
+        return read.get("items", [])
+
+    async def _last_message(self, task: Task) -> str:
+        said = [
+            item for item in await self._messages(task) if item.get("type") == "assistant_message" and item.get("text")
+        ]
         of_run = [item for item in said if item.get("runId") == task.run]
         return max(of_run or said, key=lambda item: item["position"])["text"] if said else ""
 
@@ -393,6 +431,10 @@ class Tasks:
     def _report(self, task: Task) -> None:
         if task.thread in self._listening:
             return
+        if task.status == "completed" and task.opening and task.answer == task.opening:
+            if task.changed - task.opened_at < AT_ONCE:
+                return  # It was the answer, and it was just said.
+            task.answer = ""
         text, title = result_text(task, task.language)
         if task.status == "completed":
             text = f"{speech.say(task.language, 'done', title=task.title)} {text}" if task.answer else text
