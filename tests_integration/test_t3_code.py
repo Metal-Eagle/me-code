@@ -112,14 +112,14 @@ async def test_a_short_absence_does_not_show(hass, app, entry):
     client = entry.runtime_data
     client._grace = 0.3
     with patch("custom_components.t3_code.client.RETRY", (0.1,)):
-        await app.close()
+        await app._hang_up()
         await asyncio.sleep(0.05)
         assert hass.states.get("sensor.t3_code_running").state == "1"
         await asyncio.sleep(1.4)
         assert client._socket is not None and client.state == STATE
     with patch("custom_components.t3_code.client.RETRY", (5,)):
         app._saved["key"] = "other"
-        await app.close()
+        await app._hang_up()
         await asyncio.sleep(0.5)
         assert hass.states.get("sensor.t3_code_running").state == "unavailable"
         with pytest.raises(HomeAssistantError):

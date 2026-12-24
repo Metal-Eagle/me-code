@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- The app stops in time for a backup again. With **T3 Code as a device** on, it waited too long for Home Assistant's own
+  connection. Home Assistant then killed it, showed an error and did not start it again.
+
 ## 0.8.0
 
 - **T3 Code as a device**: turn it on, and the app puts the T3 Code integration in Home Assistant. After one restart it

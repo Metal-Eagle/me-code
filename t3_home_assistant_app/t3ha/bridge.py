@@ -82,6 +82,7 @@ class Bridge:
         self._announced_now = False
         self._icon_seen = False
         self._lock = asyncio.Lock()
+        self._closing = False
 
     @property
     def loaded(self) -> bool:
@@ -170,12 +171,16 @@ class Bridge:
         self._store.save(self._saved)
         self._announced_now = self._icon_seen = False
         self.status = ""
-        await self.close()
+        await self._hang_up()
         _LOGGER.info("The T3 Code integration is removed from Home Assistant")
 
+    async def _hang_up(self) -> None:
+        await asyncio.gather(*(one.close() for one in list(self._sockets)), return_exceptions=True)
+
     async def close(self) -> None:
-        for one in list(self._sockets):
-            await one.close()
+        """The app stops. Home Assistant connects again within a second, so refuse that."""
+        self._closing = True
+        await self._hang_up()
 
     # ----------------------------------------------------------------- feed
 
@@ -195,7 +200,9 @@ class Bridge:
         given = request.headers.get("Authorization", "").encode()
         if not (self.settings.integration and key and hmac.compare_digest(given, f"Bearer {key}".encode())):
             return web.Response(status=401)
-        made = web.WebSocketResponse(heartbeat=30, max_msg_size=64 * 1024)
+        if self._closing:
+            return web.Response(status=503)
+        made = web.WebSocketResponse(timeout=2, heartbeat=30, max_msg_size=64 * 1024)
         await made.prepare(request)
         self._sockets.add(made)
         jobs: set[asyncio.Task[None]] = set()

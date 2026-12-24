@@ -50,7 +50,7 @@ async def main() -> None:
         app = App(options.data, session, options.t3_port)
         allowed = {"127.0.0.1"} if options.local else None
         # T3 Code unpacks what is sent to it, so pass that on as it came.
-        runner = web.AppRunner(make_web(app, version, allowed), auto_decompress=False)
+        runner = web.AppRunner(make_web(app, version, allowed), auto_decompress=False, shutdown_timeout=2)
         await runner.setup()
         await web.TCPSite(runner, "127.0.0.1" if options.local else "0.0.0.0", options.web_port).start()
         server = await voice.serve(app.tasks, version, options.voice_port)
@@ -64,8 +64,15 @@ async def main() -> None:
         _LOGGER.info("Stopping")
         if telling:
             telling.cancel()
-        await server.stop()
-        await runner.cleanup()
+        # A backup stops the app, and Home Assistant kills it when that takes more than 30 seconds.
+        # Then it does not start it again. So don't wait long for whoever is still connected.
+        try:
+            async with asyncio.timeout(10):
+                await app.bridge.close()
+                await server.stop()
+                await runner.cleanup()
+        except TimeoutError:
+            _LOGGER.warning("Some connections did not close")
         await app.close()
 
 

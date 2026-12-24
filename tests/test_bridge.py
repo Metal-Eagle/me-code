@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import aiohttp
@@ -120,3 +121,17 @@ async def test_off_touches_nothing(bridge, folder):
     bridge.settings.integration = False
     await bridge.look()
     assert not list(folder.iterdir()) and not bridge.ha.announced
+
+
+async def test_closes_at_once_and_stays_closed(bridge, aiohttp_client):
+    """Else the app does not stop in time for a backup."""
+    bridge._saved["key"] = "k"
+    app = web.Application()
+    app.router.add_get("/integration", bridge.handle)
+    client = await aiohttp_client(app)
+    me = {"Authorization": "Bearer k"}
+    await client.ws_connect("/integration", headers=me, autoclose=False)  # Never answers the goodbye.
+    async with asyncio.timeout(4):
+        await bridge.close()
+    with pytest.raises(aiohttp.WSServerHandshakeError, match="503"):
+        await client.ws_connect("/integration", headers=me)

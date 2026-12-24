@@ -169,7 +169,7 @@ class Home:
             return
         made = web.Application(client_max_size=256 * 1024)
         made.router.add_route("*", "/mcp", self.handle)
-        runner = web.AppRunner(made)
+        runner = web.AppRunner(made, shutdown_timeout=2)
         await runner.setup()
         try:
             await web.TCPSite(runner, self._host, self._port).start()
