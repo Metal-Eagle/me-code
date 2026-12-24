@@ -3,19 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>T3 Home Assistant App</title>
+<title>T3 Code</title>
 <link rel="stylesheet" href="static/page.css">
 </head>
 <body>
+<nav role="tablist" aria-label="T3 Home Assistant App">
+  <button type="button" role="tab" id="tab-code" aria-controls="code-panel" aria-selected="true">T3 Code</button>
+  <button type="button" role="tab" id="tab-voice" aria-controls="voice-panel" aria-selected="false" tabindex="-1">Voice</button>
+</nav>
+<div id="code-panel" role="tabpanel" aria-labelledby="tab-code">
+  <p id="waiting" role="status">Loading…</p>
+  <iframe id="code-page" title="T3 Code" allow="microphone; camera; clipboard-read; clipboard-write; fullscreen; autoplay" hidden></iframe>
+</div>
+<div id="voice-panel" role="tabpanel" aria-labelledby="tab-voice" hidden>
 <main>
   <header>
-    <h1>T3 Home Assistant App</h1>
+    <h1>Voice</h1>
     <p id="status" role="status">Loading…</p>
   </header>
   <p id="problem" class="problem" role="alert" hidden></p>
 
   <section>
-    <h2>Your T3 Code machine</h2>
+    <h2>Machine that gets what you say</h2>
+    <label id="machine-choice" hidden>Linked machine <select id="machine-id"><option value="">Choose one</option></select></label>
     <div id="linked" hidden>
       <p><strong id="machine"></strong> <span id="reach"></span></p>
       <p class="hint" id="link-detail"></p>
@@ -23,7 +33,8 @@
       <button type="button" id="unlink" class="quiet danger">Remove link</button>
     </div>
     <form id="link">
-      <p>Run <code>t3 pair</code> on the machine where your agents work. Paste the link it shows, or fill in the address and the code.</p>
+      <p id="not-shown" class="problem" hidden>Its projects are not in the T3 Code tab yet. Make one more code to show them, in every browser.</p>
+      <p>Run <code>t3 pair</code> on the machine where your agents work. Paste the link it shows, or fill in the address and the code. You do this once.</p>
       <label>Address or pairing link
         <input id="address" autocomplete="off" spellcheck="false" placeholder="192.168.1.50:3773" required></label>
       <label>Pairing code
@@ -35,8 +46,10 @@
           <option value="approval-required">Ask before every change</option>
           <option value="full-access">Full access: never asks</option>
         </select></label>
+      <label class="check"><input id="show" type="checkbox" checked> Show its projects and threads in the T3 Code tab</label>
+      <p class="hint">Every Home Assistant administrator can then do everything on that machine that T3 Code can.</p>
       <p id="full-warning" class="problem" hidden>Anyone your voice assistant can hear, a TV included, can then run commands on that machine without a check.</p>
-      <button>Link</button>
+      <button>Connect</button>
     </form>
   </section>
 
@@ -86,6 +99,7 @@
   </form>
   <footer>Unofficial. Not made by, or affiliated with, T3 Tools, Inc.</footer>
 </main>
+</div>
 <script src="static/page.js"></script>
 </body>
 </html>

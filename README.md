@@ -3,7 +3,8 @@
 > **Unofficial.** This project is not made by, affiliated with or endorsed by T3 Tools, Inc.
 > "T3" and "T3 Code" are names of T3 Tools, Inc., used here only to say what the app works with.
 
-A Home Assistant app (add-on) that gives what you say to your own [T3 Code](https://github.com/pingdotgg/t3code) machine.
+A Home Assistant app (add-on) with [T3 Code](https://github.com/pingdotgg/t3code)'s own web interface in the sidebar, that
+also gives what you say to your own T3 Code machine.
 Short questions are answered at once. Long tasks go on in the background, and you hear how they went.
 
 ```

@@ -5,7 +5,7 @@ const STATES = { starting: "T3 Code is starting. The first time it is downloaded
 const TASKS = { running: "Working", question: "Has a question", approval: "Needs approval in T3 Code", completed: "Done", failed: "Failed", interrupted: "Stopped", cancelled: "Stopped", rolled_back: "Undone", lost: "Lost track" };
 const ACCESS = { "auto": "asks before risky actions", "auto-accept-edits": "edits files, asks before commands", "approval-required": "asks before every change", "full-access": "never asks", "read-only": "can only read" };
 const PLAIN = ["project", "effort", "speaker", "tts", "presence", "quiet_from", "quiet_to"];
-let settings = null, choices = { providers: [] }, relinking = false, chosenFor = null, lastProblem = "";
+let settings = null, choices = { providers: [] }, relinking = false, accessChosen = false, chosenFor = null, lastProblem = "";
 
 async function api(name, data) {
   const answer = await fetch(`api/${name}`, data === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
@@ -58,12 +58,42 @@ function showSettings() {
   }));
 }
 
+function show(name) {
+  for (const one of ["code", "voice"]) {
+    const tab = $(`tab-${one}`), on = one === name;
+    tab.setAttribute("aria-selected", on); tab.tabIndex = on ? 0 : -1; $(`${one}-panel`).hidden = !on;
+  }
+}
+for (const one of ["code", "voice"]) {
+  $(`tab-${one}`).addEventListener("click", () => show(one));
+  $(`tab-${one}`).addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    const other = one === "code" ? "voice" : "code";
+    show(other); $(`tab-${other}`).focus();
+  });
+}
+
+/** T3 Code's own page. It finds its server again by itself, but a new version needs a new page. */
+function showCode(now) {
+  const frame = $("code-page");
+  const version = [now.t3, ...now.shown].join();
+  if (now.state === "running" && frame.dataset.version !== version) { frame.dataset.version = version; frame.src = now.page; frame.hidden = false; }
+  $("waiting").textContent = now.problem || STATES[now.state] || now.state;
+  $("waiting").hidden = !frame.hidden;
+}
+
 async function refresh() {
   const now = await api("state");
+  showCode(now);
+  $("machine-choice").hidden = now.links.length < 2 && (now.linked || !now.links.length);
+  if (document.activeElement !== $("machine-id")) fill($("machine-id"), now.links, now.machine);
   $("status").textContent = STATES[now.state] || now.state;
   if (now.problem !== lastProblem) problem(lastProblem = now.problem);
   $("linked").hidden = !now.linked;
-  $("link").hidden = now.linked && !relinking;
+  const shown = now.shown.includes(now.machine);
+  $("not-shown").hidden = !now.linked || shown;
+  $("link").hidden = now.linked && shown && !relinking;
+  if (now.linked && now.link && !accessChosen) { accessChosen = true; $("access").value = now.link.access; }
   $("try-section").hidden = !now.linked;
   if (now.linked) {
     $("machine").textContent = now.link?.label || "Linked machine";
@@ -90,7 +120,7 @@ async function refresh() {
 $("link").addEventListener("submit", (event) => {
   event.preventDefault();
   during(event.submitter, async () => {
-    await api("link", { address: $("address").value, code: $("code").value, access: $("access").value });
+    await api("link", { address: $("address").value, code: $("code").value, access: $("access").value, show: $("show").checked });
     $("address").value = $("code").value = "";
     relinking = false; chosenFor = null;
     await refresh();
@@ -98,8 +128,11 @@ $("link").addEventListener("submit", (event) => {
 });
 $("access").addEventListener("change", () => { $("full-warning").hidden = $("access").value !== "full-access"; });
 $("relink").addEventListener("click", () => { relinking = !relinking; $("link").hidden = !relinking; if (relinking) $("address").focus(); });
+$("machine-id").addEventListener("change", (event) => {
+  if (event.target.value) during(event.target, async () => { await api("machine", { id: event.target.value }); event.target.blur(); await refresh(); });
+});
 $("unlink").addEventListener("click", (event) => {
-  if (confirm("Remove the link? Tasks that are running go on there, but you get no news about them here.")) during(event.target, async () => { await api("unlink", {}); chosenFor = null; await refresh(); });
+  if (confirm("Remove the link? Tasks that are running go on there, but you get no news about them here.\n\nTo end the sign-in there too, remove “T3 Home Assistant App” on that machine, in T3 Code under Settings > Sharing & access.")) during(event.target, async () => { await api("unlink", {}); chosenFor = null; await refresh(); });
 });
 $("try").addEventListener("submit", (event) => {
   event.preventDefault();

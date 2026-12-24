@@ -12,6 +12,8 @@ from aiohttp import web
 
 from .app import App
 from .client import ToolProblem
+from .environments import short
+from .proxy import MOUNT
 from .runtime import RuntimeProblem, scrub
 
 _LOGGER = logging.getLogger(__name__)
@@ -19,7 +21,7 @@ STATIC = Path(__file__).with_name("static")
 INGRESS = {"172.30.32.2"}
 """Home Assistant's ingress, which has already checked who it is."""
 HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
@@ -37,6 +39,8 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
             return await handler(request)
         if request.remote not in may:
             raise web.HTTPForbidden(text="Open this page from Home Assistant.")
+        if request.path.startswith(f"{MOUNT}/"):
+            return await app.proxy.handle(request)
         if request.method == "POST" and request.content_type != "application/json":
             raise web.HTTPUnsupportedMediaType(text="JSON only")
         try:
@@ -62,6 +66,10 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
                 "t3": app.runtime.version,
                 "newest": app.newest,
                 "ahead": app.ahead,
+                "page": f"{MOUNT[1:]}/",
+                "links": [{"id": short(one["environmentId"]), "name": one.get("label", "")} for one in app.links],
+                "machine": short(app.settings.machine),
+                "shown": sorted(short(one) for one in app.environments.known),
                 "linked": bool(app.settings.machine),
                 "link": link,
                 "settings": {k: v for k, v in vars(app.settings).items() if k != "machine"},
@@ -113,7 +121,13 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
 
     async def link(request: web.Request) -> web.Response:
         data = await body(request)
-        await app.connect(str(data.get("address", "")), str(data.get("code", "")), str(data.get("access", "")))
+        address, code, access = (str(data.get(name, "")) for name in ("address", "code", "access"))
+        await app.connect(address, code, access, data.get("show") is True)
+        return web.json_response({})
+
+    async def machine(request: web.Request) -> web.Response:
+        wanted = str((await body(request)).get("id", ""))
+        await app.choose(next((m for one in app.links if short(m := one["environmentId"]) == wanted), ""))
         return web.json_response({})
 
     async def unlink(_: web.Request) -> web.Response:
@@ -151,7 +165,15 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
     made.router.add_get("/health", health)
     made.router.add_get("/api/state", state)
     made.router.add_get("/api/choices", choices)
-    for name, handler in (("link", link), ("unlink", unlink), ("settings", settings), ("update", update), ("ask", ask)):
+    for name, handler in (
+        ("link", link),
+        ("machine", machine),
+        ("unlink", unlink),
+        ("settings", settings),
+        ("update", update),
+        ("ask", ask),
+    ):
         made.router.add_post(f"/api/{name}", handler)
+    made.router.add_route("*", MOUNT + "/{path:.*}", app.proxy.handle)
     made.router.add_static("/static/", STATIC)
     return made

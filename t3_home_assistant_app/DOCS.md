@@ -2,6 +2,8 @@
 
 **Unofficial. Not made by, or affiliated with, T3 Tools, Inc.**
 
+T3 Code's own web interface in Home Assistant's sidebar, and tasks by voice.
+
 Say something to a voice satellite, and an agent on your own T3 Code machine does it.
 A short question is answered at once. For a long task you hear "I'm on it", and later how it went.
 
@@ -11,6 +13,7 @@ A short question is answered at once. For a long task you hear "I'm on it", and 
 - **Anyone a voice satellite can hear can give a task.** That includes visitors and the TV.
 - The app starts with *Auto*: the agent asks before risky actions, and you approve those in T3 Code, never by voice.
   *Full access* never asks. Choose it only if you accept what the two points above then mean.
+- **Every Home Assistant administrator can use T3 Code here**, with all it is linked to. There is no second sign-in.
 - What you say goes to the AI provider you use in T3 Code.
 
 ## What you need
@@ -21,14 +24,25 @@ A short question is answered at once. For a long task you hear "I'm on it", and 
 
 ## Set up
 
-1. Start the app and open its page, **T3 tasks** in the sidebar. The first start downloads T3 Code.
-2. Run `t3 pair` on your T3 Code machine. Paste the link it shows on the page, or fill in the address and the code.
-   Use the address Home Assistant can reach, not `localhost`. The code works once and is not kept.
-3. Try a sentence on the page.
+1. Start the app and open its page, **T3 Code** in the sidebar. The first start downloads T3 Code.
+2. Run `t3 pair` on your T3 Code machine. On the **Voice** tab, paste the link it shows, or fill in the address and the
+   code. Use an address Home Assistant can reach, not `localhost`. You do this once, for all your browsers and phones.
+3. Try a sentence on the same tab. Your projects are in the **T3 Code** tab.
 4. Go to **Settings > Devices & services**. Add the *Wyoming Protocol* integration Home Assistant found: "T3 Home Assistant App".
 5. Go to **Settings > Voice assistants**, add an assistant and choose "T3 Home Assistant App" as its conversation agent.
    Turn off *Prefer handling commands locally* if everything has to go to T3 Code.
 6. Give the assistant its own wake word in the settings of your voice satellite, if it can have a second one.
+
+## Your machine's projects and threads
+
+With **Show its projects and threads** on, the app stays signed in to your machine and passes everything on. Your browser
+only talks to Home Assistant and never gets the sign-in. The app takes a new sign-in every week. When it was off for more
+than 30 days, connect again.
+
+This sign-in can do everything T3 Code can do on that machine, so every Home Assistant administrator can too. Turn it off
+if you only want voice: a link for voice can do no more than the access you choose.
+
+T3 Code's own **Add environment** also works, but only for the browser you do it in.
 
 ## What you can say
 
@@ -50,7 +64,7 @@ It is also sent to the notifications you chose. With none chosen, it shows in Ho
 
 ## Stable or nightly
 
-Choose it on the app's page. The app takes a new version when no task is running, and goes back to the old one when the
+Choose it on the **Voice** tab. The app takes a new version when no task is running, and goes back to the old one when the
 new one does not start. T3 Code can't open data from a newer version, so after changing from nightly to stable the app
 stays on its version until stable catches up.
 
@@ -61,11 +75,12 @@ Assistant's MCP server to T3 Code on that machine yourself.
 
 ## Remove the link
 
-Choose **Remove link** on the page. That ends it on both sides. From your machine,
+Choose **Remove link** on the page. That ends the link on both sides. The sign-in that shows projects and threads you
+end on your machine: remove "T3 Home Assistant App" under T3 Code's sharing and access settings. From your machine,
 you can end it under T3 Code's sharing and access settings: the entry is called "T3 Code" with the app's host name.
 A link also ends after 30 days without use; the app uses it every day.
 
-Home Assistant's backups contain the link. Keep them as safe as a password.
+Home Assistant's backups contain the link and the sign-in. Keep them as safe as a password.
 
 ## Problems
 

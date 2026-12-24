@@ -12,8 +12,10 @@ from urllib.parse import parse_qs, urlsplit
 import aiohttp
 
 from .client import Client, ToolProblem
+from .environments import Environments
 from .ha import HomeAssistant
 from .news import News
+from .proxy import Proxy
 from .runtime import CHANNELS, Runtime, RuntimeProblem, older, scrub
 from .settings import ACCESS, Settings, Store, load_settings
 from .tasks import Tasks
@@ -34,6 +36,8 @@ class App:
         self.settings: Settings = load_settings(self.store)
         self.runtime = Runtime(data, session, t3_port)
         self.client = Client(self.runtime, session)
+        self.environments = Environments(session, Store(data / "environments.json"))
+        self.proxy = Proxy(self.runtime, session, Store(data / "web.json"), self.environments)
         self.ha = ha or HomeAssistant(session)
         self.tasks = Tasks(self.client, self.settings, News(self.ha, self.settings), Store(data / "tasks.json"))
         self.state = "starting"
@@ -41,6 +45,8 @@ class App:
         self.problem = ""
         self.newest = ""
         self.link: dict[str, Any] | None = None
+        self.links: list[dict[str, Any]] = []
+        """Every machine linked to the T3 Code in this app. Voice uses one of them: ``link``."""
         self._bad = ""
         """A version that did not start here. It is not tried again by itself."""
         self._busy = asyncio.Lock()
@@ -81,7 +87,8 @@ class App:
                 if loop.time() >= next_link:
                     await self.look_at_link()
                     linked = self.link is not None and self.link["status"] == "reachable"
-                    next_link = loop.time() + (LINK_USE_EVERY if linked else 60)
+                    next_link = loop.time() + (LINK_USE_EVERY if linked else CHECK_EVERY)
+                await self.environments.renew()
                 fails = 0
             except (RuntimeProblem, ToolProblem) as err:
                 fails += 1
@@ -152,11 +159,30 @@ class App:
     # ----------------------------------------------------------------- link
 
     async def look_at_link(self) -> None:
-        links = (await self.client.call("t3_environment_links"))["links"]
-        self.link = next((link for link in links if link["environmentId"] == self.settings.machine), None)
+        self.links = (await self.client.call("t3_environment_links"))["links"]
+        if not self.settings.machine and len(self.links) == 1:
+            # Linked in T3 Code's own settings. With more than one, the user chooses.
+            self._use(self.links[0]["environmentId"])
+        self.link = next((link for link in self.links if link["environmentId"] == self.settings.machine), None)
         if self.link is None:
             return
         self._use_access(self.link["access"])
+
+    async def choose(self, machine: str) -> None:
+        """Give what is said to another linked machine."""
+        async with self._busy:
+            self.links = (await self.client.call("t3_environment_links"))["links"]
+            if machine not in [link["environmentId"] for link in self.links]:
+                raise ValueError("That machine is not linked any more.")
+            self._use(machine)
+            await self.look_at_link()
+
+    def _use(self, machine: str) -> None:
+        if self.settings.machine != machine:
+            self.tasks.forget_machine()
+            self.settings.machine = machine
+            self.settings.project = self.settings.provider = self.settings.model = self.settings.effort = ""
+            self.save()
 
     def _use_access(self, access: str) -> None:
         self.tasks.access = access
@@ -164,12 +190,26 @@ class App:
             self.client.access = access
             self.client.forget()
 
-    async def connect(self, address: str, code: str, access: str) -> None:
-        """Link the user's machine. The code works once and is not kept."""
+    async def connect(self, address: str, code: str, access: str, show: bool = False) -> None:
+        """Link the user's machine. The code works once and is not kept.
+
+        ``show``: also show its projects and threads in T3 Code's page. That needs
+        a full sign-in, which can then make the code for the link itself.
+        """
         if access not in ACCESS:
             raise ValueError("Choose what the app may do.")
         url, code = read_pairing(address, code)
         async with self._busy:
+            if show:
+                machine = await self.environments.add(url, code)
+                await self.look_at_link()
+                linked = next((link for link in self.links if link["environmentId"] == machine), None)
+                if linked and linked["status"] == "reachable" and linked["access"] == access:
+                    self._use(machine)
+                    self.link = linked
+                    self._use_access(access)
+                    return
+                code = await self.environments.code(machine)
             before = {link["environmentId"] for link in (await self.client.call("t3_environment_links"))["links"]}
             try:
                 printed = await self.runtime.command(
@@ -183,15 +223,8 @@ class App:
             ]
             if not new:
                 raise RuntimeProblem("T3 Code did not make a link. Make a new code and try again.")
-            if self.settings.machine != new[0]["environmentId"]:
-                self.tasks.forget_machine()
-                self.settings.machine = new[0]["environmentId"]
-                self.settings.project = self.settings.provider = self.settings.model = self.settings.effort = ""
-                self.save()
-            for link in links:
-                if link["environmentId"] != self.settings.machine:
-                    await self._unlink(link["environmentId"])
-            self.link = new[0]
+            self._use(new[0]["environmentId"])
+            self.link, self.links = new[0], links
             self._use_access(new[0]["access"])
 
     async def disconnect(self) -> None:
@@ -199,6 +232,8 @@ class App:
             if self.settings.machine:
                 self.tasks.forget_machine()
                 await self._unlink(self.settings.machine)
+                self.environments.remove(self.settings.machine)
+            self.links = [link for link in self.links if link["environmentId"] != self.settings.machine]
             self.settings.machine, self.link = "", None
             self.save()
 

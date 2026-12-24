@@ -48,7 +48,9 @@ async def main() -> None:
 
     async with aiohttp.ClientSession() as session:
         app = App(options.data, session, options.t3_port)
-        runner = web.AppRunner(make_web(app, version, {"127.0.0.1"} if options.local else None))
+        allowed = {"127.0.0.1"} if options.local else None
+        # T3 Code unpacks what is sent to it, so pass that on as it came.
+        runner = web.AppRunner(make_web(app, version, allowed), auto_decompress=False)
         await runner.setup()
         await web.TCPSite(runner, "127.0.0.1" if options.local else "0.0.0.0", options.web_port).start()
         server = await voice.serve(app.tasks, version, options.voice_port)
