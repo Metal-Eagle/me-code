@@ -28,7 +28,7 @@ _LOGGER = logging.getLogger(__name__)
 PROBLEMS = (aiohttp.ClientError, TimeoutError)
 NAME = "t3-home-assistant-app"
 """What it is called in T3 Code on the machine."""
-PORT = 8098
+PORT = 10401
 VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MOST = 100
 SWITCH = {"turn_on", "turn_off", "toggle"}

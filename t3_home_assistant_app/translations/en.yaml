@@ -3,4 +3,4 @@ configuration:
     name: Log level
     description: How much the app writes in its log. Everything else is set on the app's own page.
 network:
-  8098/tcp: Control of your home, for agents on your T3 Code machine. Only used when you turn that on in the app.
+  10401/tcp: Control of your home, for agents on your T3 Code machine. Only used when you turn that on in the app.

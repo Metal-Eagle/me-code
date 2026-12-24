@@ -18,7 +18,7 @@ panel_title: T3 Code
 panel_admin: true
 # Nothing answers here until the user lets agents control the home. See t3ha/home.py.
 ports:
-  8098/tcp: 8098
+  10401/tcp: 10401
 # The voice assistant, which Home Assistant finds by itself. Its port is not open to the network.
 discovery:
   - wyoming

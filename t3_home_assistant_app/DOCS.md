@@ -154,7 +154,7 @@ must be connected with **Show projects and threads** on.
   that list first: it can have locks, garage doors, or scripts that do more.
 - Whether an agent asks you before it does something depends on the access its thread has in T3 Code.
 - An agent can be misled by what it reads, such as a web page. Don't expose what must never go wrong.
-- Your machine reaches the app at port 8098 of Home Assistant, over plain http on your own network. Don't open that port
+- Your machine reaches the app at port 10401 of Home Assistant, over plain http on your own network. Don't open that port
   to the internet. The app uses its own key for this, not a Home Assistant token. The key is in T3 Code's settings on your
   machine, and ends when you turn this off.
 
