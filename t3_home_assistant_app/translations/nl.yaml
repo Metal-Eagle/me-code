@@ -1,0 +1,4 @@
+configuration:
+  log_level:
+    name: Logniveau
+    description: Hoeveel de app in het logboek schrijft. Al het andere stel je in op de pagina van de app zelf.

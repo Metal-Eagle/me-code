@@ -1,0 +1,31 @@
+name: T3 Home Assistant App
+version: 0.1.0
+slug: t3_home_assistant_app
+description: Give long tasks to your own T3 Code machine by voice (unofficial)
+url: https://github.com/Metal-Eagle/t3-home-assistant-app
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+timeout: 30
+# Speaking, asking and notifying go through Home Assistant's own API.
+homeassistant_api: true
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:message-text-clock
+panel_title: T3 tasks
+panel_admin: true
+# The voice assistant, which Home Assistant finds by itself. No port is open to the network.
+discovery:
+  - wyoming
+# T3 Code keeps a database, so it must stand still while it is copied.
+backup: cold
+backup_exclude:
+  - "*/runtime"
+  - "*/t3-before-update"
+options:
+  log_level: info
+schema:
+  log_level: list(debug|info|warning|error)
+homeassistant: 2025.10.0

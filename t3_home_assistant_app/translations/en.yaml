@@ -1,0 +1,4 @@
+configuration:
+  log_level:
+    name: Log level
+    description: How much the app writes in its log. Everything else is set on the app's own page.

@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+import os
+import signal
+from pathlib import Path
+
+import aiohttp
+from aiohttp import web
+
+from . import voice
+from .app import App
+from .web import make_web
+
+_LOGGER = logging.getLogger("t3ha")
+
+
+async def tell_home_assistant(app: App, port: int) -> None:
+    """Home Assistant may still be starting, so keep trying."""
+    for wait in (0, 5, 15, 30, 60, 120, 300):
+        await asyncio.sleep(wait)
+        try:
+            await app.ha.announce_app(port)
+            return
+        except (aiohttp.ClientError, TimeoutError) as err:
+            _LOGGER.info("Home Assistant does not answer yet: %s", err)
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser(prog="t3ha")
+    parser.add_argument("--data", type=Path, default=Path("/data"))
+    parser.add_argument("--web-port", type=int, default=8099)
+    parser.add_argument("--voice-port", type=int, default=10400)
+    parser.add_argument("--t3-port", type=int, default=3773)
+    parser.add_argument("--local", action="store_true", help="for development: only this machine may open the page")
+    options = parser.parse_args()
+
+    try:
+        level = json.loads((options.data / "options.json").read_text()).get("log_level", "info")
+    except (OSError, ValueError):
+        level = "info"
+    logging.basicConfig(level=level.upper(), format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
+    version = os.environ.get("APP_VERSION", "dev")
+
+    async with aiohttp.ClientSession() as session:
+        app = App(options.data, session, options.t3_port)
+        runner = web.AppRunner(make_web(app, version, {"127.0.0.1"} if options.local else None))
+        await runner.setup()
+        await web.TCPSite(runner, "127.0.0.1" if options.local else "0.0.0.0", options.web_port).start()
+        server = await voice.serve(app.tasks, version, options.voice_port)
+        app.start()
+        telling = asyncio.create_task(tell_home_assistant(app, options.voice_port)) if app.ha.available else None
+
+        stop = asyncio.Event()
+        for number in (signal.SIGTERM, signal.SIGINT):
+            asyncio.get_running_loop().add_signal_handler(number, stop.set)
+        await stop.wait()
+        _LOGGER.info("Stopping")
+        if telling:
+            telling.cancel()
+        await server.stop()
+        await runner.cleanup()
+        await app.close()
+
+
+asyncio.run(main())
