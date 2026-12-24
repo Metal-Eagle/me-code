@@ -22,17 +22,15 @@ h2 { margin: 0 0 10px; padding: 0 16px; font-size: 16px; line-height: 28px; font
 .what .hint { display: block; max-width: 672px; margin-top: 4px; }
 .actions { display: flex; flex: none; align-items: center; gap: 8px; }
 .end { justify-content: flex-end; }
-input:not([type="checkbox"]), select, button { height: 28px; padding: 0 9px; font: inherit; color: inherit; background-color: light-dark(var(--popover), color-mix(in srgb, var(--input) 32%, transparent)); border: 1px solid var(--input); border-radius: 8px; }
+input:not([type="checkbox"]), button { height: 28px; padding: 0 9px; font: inherit; color: inherit; background-color: light-dark(var(--popover), color-mix(in srgb, var(--input) 32%, transparent)); border: 1px solid var(--input); border-radius: 8px; }
 input:not([type="checkbox"]), .select { flex: none; width: 224px; }
 input[type="number"] { width: 80px; }
 input[type="time"] { width: 128px; }
 ::placeholder { color: var(--muted-foreground); opacity: .7; }
 .select { position: relative; }
-.select select { width: 100%; padding-right: 28px; appearance: none; text-overflow: ellipsis; cursor: pointer; }
 .select::after { content: ""; position: absolute; top: 9px; right: 12px; width: 6px; height: 6px; border: solid var(--muted-foreground); border-width: 0 1px 1px 0; transform: rotate(45deg); pointer-events: none; }
-option { color: var(--foreground); background: var(--popover); }
 button { flex: none; font-weight: 500; white-space: nowrap; cursor: pointer; }
-button:hover, select:hover { background-color: var(--accent); }
+button:hover { background-color: var(--accent); }
 button.primary { color: var(--primary-foreground); background: var(--primary); border-color: var(--primary); }
 button.primary:hover { filter: brightness(1.1); }
 button.danger { color: var(--destructive); }
@@ -45,11 +43,21 @@ input[role="switch"] { flex: none; width: 30px; height: 18px; margin: 0; padding
 input[role="switch"]::before { content: ""; display: block; width: 14px; height: 14px; background: var(--muted-foreground); border-radius: 50%; transition: transform .15s; }
 input[role="switch"]:checked { background: var(--primary); }
 input[role="switch"]:checked::before { background: var(--primary-foreground); transform: translateX(12px); }
-fieldset { align-items: flex-start; }
-legend { float: left; padding: 0; }
-.checks { display: grid; gap: 8px; width: 224px; }
-.checks label { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; }
-.checks input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+.trigger { display: flex; align-items: center; width: 100%; padding-right: 28px; font-weight: 400; text-align: left; }
+.trigger .value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.trigger.empty .value { color: var(--muted-foreground); }
+.trigger[aria-expanded="true"] { background-color: var(--accent); }
+.menu { position: fixed; inset: auto; width: max-content; max-width: min(360px, calc(100vw - 16px)); margin: 0; padding: 0; overflow: hidden; color: var(--foreground); background: var(--popover); border: 1px solid var(--input); border-radius: 8px; box-shadow: 0 16px 40px -18px rgb(0 0 0 / 55%), 0 2px 8px rgb(0 0 0 / 8%); }
+.menu:popover-open { display: flex; flex-direction: column; animation: menu .1s ease-out; }
+@keyframes menu { from { opacity: 0; transform: scale(.98); } }
+.menu .search { flex: none; width: auto; height: 36px; padding: 0 12px; background: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; outline: 0; }
+.options { min-height: 0; padding: 4px; overflow-y: auto; overscroll-behavior: contain; outline: 0; }
+.option { display: flex; align-items: center; gap: 12px; min-height: 28px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+.option span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.option.active { background: var(--accent); }
+.option::after { content: ""; flex: none; width: 5px; height: 9px; margin: -3px 4px 0 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); visibility: hidden; }
+.option[aria-selected="true"]::after { visibility: visible; }
+.menu .none { margin: 0; padding: 4px 8px; color: var(--muted-foreground); }
 #tasks li span:last-child, .note, footer { color: var(--muted-foreground); }
 .note { margin: 0 16px 16px; }
 .problem, .note.problem { color: var(--destructive); }
@@ -62,14 +70,16 @@ footer { padding: 0 16px; font-size: 12px; }
   .row { flex-direction: column; align-items: stretch; padding: 12px; }
   #tasks li, .end { flex-direction: row; align-items: center; flex-wrap: wrap; }
   label.row:has([role="switch"]), .row > button { align-items: flex-start; align-self: flex-start; }
-  input:not([type="checkbox"]), select, button { height: 32px; font-size: 16px; }
+  input:not([type="checkbox"]), button { height: 32px; font-size: 16px; }
   button { font-size: 14px; }
-  input:not([type="checkbox"]), .select, .checks { width: 100%; }
+  input:not([type="checkbox"]), .select { width: 100%; }
   input[type="number"] { width: 112px; }
   .actions input { flex: 1; min-width: 0; }
   .select::after { top: 11px; }
+  .option { min-height: 40px; font-size: 16px; }
+  .menu .search { height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 details.row { display: block; }
 summary { cursor: pointer; }
 #instruction { user-select: all; }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- Menus on the settings page look like those of T3 Code, and long ones can be searched.
+- **Projects** and **Also send to** are menus in which you can choose more than one.
+
 ## 0.7.0
 
 - Answer agents' questions on your phone: the notification has the options as buttons, and one to type an answer. It

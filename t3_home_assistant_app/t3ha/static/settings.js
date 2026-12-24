@@ -24,9 +24,13 @@ async function during(button, work) {
 }
 
 function fill(select, items, value) {
-  while (select.options.length > 1) select.remove(1);
-  for (const item of items) select.add(new Option(item.name, item.id));
-  if (value && ![...select.options].some((o) => o.value === value)) select.add(new Option(`${value} (not found now)`, value));
+  const wanted = [...items];
+  if (value && ![...select.options].slice(0, 1).concat(items.map((item) => ({ value: item.id }))).some((o) => o.value === value)) wanted.push({ id: value, name: `${value} (not found now)` });
+  const now = [...select.options].slice(1);
+  if (now.length !== wanted.length || now.some((o, i) => o.value !== wanted[i].id || o.text !== wanted[i].name)) {
+    now.forEach((option) => option.remove());
+    for (const item of wanted) select.add(new Option(item.name, item.id));
+  }
   select.value = value;
 }
 
@@ -40,15 +44,10 @@ function efforts(value) {
 
 const notifyName = (id) => id.replace(/^notify\./, "").replaceAll("_", " ");
 
-/** A list of checkboxes. What was chosen but is gone stays in it, so it can be turned off. */
-function checks(name, items, nameless) {
+/** More than one can be chosen. What was chosen but is gone stays in it, so it can be turned off. */
+function several(name, items, nameless) {
   const gone = settings[name].filter((id) => !items.some((item) => item.id === id)).map((id) => ({ id, name: nameless(id) }));
-  $(name).replaceChildren(...[...items, ...gone].map((item) => {
-    const label = document.createElement("label"), box = document.createElement("input");
-    box.type = "checkbox"; box.value = item.id; box.checked = settings[name].includes(item.id);
-    label.append(box, item.name);
-    return label;
-  }));
+  $(name).replaceChildren(...[...items, ...gone].map((item) => new Option(item.name, item.id, false, settings[name].includes(item.id))));
 }
 
 function showSettings() {
@@ -66,8 +65,8 @@ function showSettings() {
   $("channel").value = known ? settings.channel : "exact";
   $("exact").value = known ? "" : settings.channel;
   $("exact-label").hidden = known;
-  checks("notify", (choices.notify || []).map((id) => ({ id, name: notifyName(id) })), notifyName);
-  checks("ask_projects", choices.projects || [], () => "A project that is not found now");
+  several("notify", (choices.notify || []).map((id) => ({ id, name: notifyName(id) })), notifyName);
+  several("ask_projects", choices.projects || [], () => "A project that is not found now");
 }
 
 async function refresh() {
@@ -140,15 +139,19 @@ $("try").addEventListener("submit", (event) => {
   });
 });
 /** Every choice is saved at once, like T3 Code does it. */
-async function save(change) {
-  problem("");
-  $("saved").textContent = "";
-  try { await api("settings", change); settings = { ...settings, ...change }; $("saved").textContent = "Saved"; } catch (error) { problem(error.message); }
+let saving = Promise.resolve();
+function save(change) {
+  // One after the other, or a quick second choice could arrive before the first.
+  return saving = saving.then(async () => {
+    problem("");
+    $("saved").textContent = "";
+    try { await api("settings", change); settings = { ...settings, ...change }; $("saved").textContent = "Saved"; } catch (error) { problem(error.message); }
+  });
 }
 for (const name of PLAIN) $(name).addEventListener("change", () => save({ [name]: $(name).value }));
 for (const name of ["reply_seconds", "ask_again"]) $(name).addEventListener("change", () => save({ [name]: Number($(name).value) }));
 for (const name of SWITCHES) $(name).addEventListener("change", () => save({ [name]: $(name).checked }));
-for (const name of ["notify", "ask_projects"]) $(name).addEventListener("change", () => save({ [name]: [...$(name).querySelectorAll("input:checked")].map((box) => box.value) }));
+for (const name of ["notify", "ask_projects"]) $(name).addEventListener("change", () => save({ [name]: [...$(name).selectedOptions].map((option) => option.value) }));
 $("model").addEventListener("change", () => {
   efforts("");
   const [provider, model] = $("model").value ? JSON.parse($("model").value) : ["", ""];
