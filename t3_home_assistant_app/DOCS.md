@@ -98,13 +98,26 @@ It tells about the time since you last asked, or the last day the first time. As
 same. What you settled in T3 Code is left out. With **"What did I miss?" about all my threads** off, it only knows the
 tasks you gave by voice.
 
-**Tell me in the morning** says it once by itself, between 4:00 and 12:00 and after quiet time, when the sensor or person
-you choose turns on or comes home. When there is nothing to tell, it stays silent. A satellite that can't speak
-announcements needs a **Speaker** and a **Voice** on the page.
+## T3 Code in Home Assistant
 
-## Entities and events
+1. Turn on **T3 Code as a device** under **Settings > Home Assistant**. The app copies its integration to
+   `custom_components/t3_code`.
+2. Choose **Restart…** there. Home Assistant only finds new integrations when it starts.
+3. Open **Settings > Devices & services** in Home Assistant. T3 Code is there as discovered: choose **Add**.
 
-Turn on **Show it in Home Assistant** for:
+You get a device with the entities below, a button **Stop the last task**, and the action `t3_code.start_task`. The
+sidebar gets the icon of a T3 house, unless you chose another; you can use `t3:house` on dashboards too. When an update of
+the app brings a new integration, **Restart…** shows again.
+
+Turn it off to remove the device and the files again. Do that before you remove the app.
+
+- The app needs to write in Home Assistant's configuration folder for this. It only touches `custom_components/t3_code`,
+  and nothing when this is off.
+- Everyone who uses this Home Assistant can see the titles of your threads and start or stop tasks, not only
+  administrators.
+- Entities are unavailable when the app is away for more than 90 seconds.
+
+**Entities without a device** gives the same four entities without the integration. They can't be renamed.
 
 | Entity | State |
 | --- | --- |
@@ -127,10 +140,16 @@ triggers:
 ```
 
 They are about all your threads when your machine is connected with **Show projects and threads** on, else about voice
-tasks. Everyone who uses this Home Assistant can see them, not only administrators. They are looked at every 15 seconds,
-and can't be renamed in Home Assistant.
+tasks. They are looked at every 15 seconds.
 
-An automation can also start a task: use the action `conversation.process` with this app's agent.
+```yaml
+actions:
+  - action: t3_code.start_task
+    data:
+      text: In garden app, look why the last build failed
+```
+
+The action gives back what the app would say. Without the device, use `conversation.process` with this app's agent.
 
 ## News about tasks
 

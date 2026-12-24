@@ -1,0 +1,64 @@
+{
+  "config": {
+    "step": {
+      "hassio_confirm": {
+        "title": "T3 Code",
+        "description": "Add T3 Code, from the app {addon}?"
+      }
+    },
+    "abort": {
+      "already_configured": "T3 Code is already added.",
+      "from_app": "Turn on the device in the settings of T3 Home Assistant App. Home Assistant then finds it by itself."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "running": {
+        "name": "Running"
+      },
+      "waiting": {
+        "name": "Waiting"
+      },
+      "last_result": {
+        "name": "Last result",
+        "state": {
+          "completed": "Done",
+          "failed": "Failed",
+          "interrupted": "Stopped",
+          "cancelled": "Stopped",
+          "lost": "Lost track"
+        }
+      }
+    },
+    "binary_sensor": {
+      "needs_you": {
+        "name": "Needs you"
+      }
+    },
+    "button": {
+      "stop": {
+        "name": "Stop the last task"
+      }
+    }
+  },
+  "services": {
+    "start_task": {
+      "name": "Start a task",
+      "description": "Gives a task to the agents, like you do by voice.",
+      "fields": {
+        "text": {
+          "name": "Task",
+          "description": "What has to be done. Start with \"In garden app, \" to choose a project."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "away": {
+      "message": "T3 Home Assistant App is not running."
+    },
+    "refused": {
+      "message": "{reason}"
+    }
+  }
+}

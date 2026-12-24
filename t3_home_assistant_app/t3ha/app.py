@@ -13,6 +13,7 @@ import aiohttp
 
 from .asker import Asker
 from .board import Board
+from .bridge import Bridge
 from .client import Client, MachineClient, ToolProblem
 from .environments import Environments
 from .ha import HomeAssistant
@@ -43,12 +44,16 @@ class App:
         self.environments = Environments(session, Store(data / "environments.json"))
         self.proxy = Proxy(self.runtime, session, Store(data / "web.json"), self.environments)
         self.ha = ha or HomeAssistant(session)
-        news = News(self.ha, self.settings)
+        self.news = news = News(self.ha, self.settings)
         self.tasks = Tasks(self.client, self.settings, news, Store(data / "tasks.json"))
         self._machine: MachineClient | None = None
         self.asker = Asker(self.tasks, news, self.settings, Store(data / "questions.json"), self.machine)
-        self.board = Board(self.ha, self.tasks, news, self.settings, Store(data / "board.json"), self.machine)
+        self.board = Board(self.ha, self.tasks, self.settings, Store(data / "board.json"), self.machine)
         self.home = Home(self.ha, self.settings, Store(data / "home.json"), self._signed_in)
+        self.bridge = Bridge(self.ha, self.settings, Store(data / "bridge.json"), self._asked)
+        self.bridge.changed = self.board.wake
+        self.board.device = lambda: self.bridge.loaded
+        self.board.feed = self._feed
         self._ears: asyncio.Task[None] | None = None
         self._helpers: set[asyncio.Task[None]] = set()
         self.state = "starting"
@@ -74,37 +79,40 @@ class App:
         self._keeper = asyncio.create_task(self._keep())
         self.asker.start()
         self.board.start()
-        self._listen_again()
-
-    def _listen_again(self) -> None:
-        if self._ears:
-            self._ears.cancel()
-        self._ears = asyncio.create_task(self._listen()) if self.ha.available else None
+        if self.ha.available:
+            self._ears = asyncio.create_task(self._listen())
 
     async def _listen(self) -> None:
-        """Hear from Home Assistant what is pressed on a phone, and who is up."""
-        wanted: list[dict[str, Any]] = [
-            {"type": "subscribe_events", "event_type": "mobile_app_notification_action"},
-        ]
-        if self.settings.morning:
-            trigger = {"platform": "state", "entity_id": self.settings.morning, "to": ["on", "home"]}
-            wanted.append({"type": "subscribe_trigger", "trigger": trigger})
+        """Hear from Home Assistant what is pressed on a phone."""
+        wanted = {"type": "subscribe_events", "event_type": "mobile_app_notification_action"}
         wait = 5
         while True:
             try:
-                async for number, event in self.ha.events(*wanted):
+                async for number, event in self.ha.events(wanted):
                     if number < 0:
                         wait = 5
-                        self.board.wake()  # Home Assistant may have restarted.
-                    elif number == 0:
+                        # Home Assistant may have restarted.
+                        self._help(self.bridge.look())
+                        self.board.wake()
+                    else:
                         data = event.get("data") or {}
                         self._help(self.asker.phone(str(data.get("action", "")), str(data.get("reply_text") or "")))
-                    else:
-                        self._help(self.board.someone_is_up())
             except (aiohttp.ClientError, TimeoutError, TypeError, ValueError) as err:
                 _LOGGER.info("Can't listen to Home Assistant right now: %s", err)
             await asyncio.sleep(wait)
             wait = min(wait * 2, 60)
+
+    async def _feed(self, state: dict[str, Any]) -> None:
+        await self.bridge.show({**state, "t3": self.runtime.version})
+
+    async def _asked(self, asked: dict[str, Any]) -> tuple[bool, str]:
+        """What the integration wants done."""
+        if asked.get("type") == "stop":
+            return await self.tasks.stop_last(await self.news.language())
+        if asked.get("type") == "start" and isinstance(asked.get("text"), str):
+            language = await self.news.language()
+            return True, (await self.tasks.handle(asked["text"][:4000], language=language)).text
+        return False, "The app does not know that. Is it up to date?"
 
     def _help(self, work: Any) -> None:
         async def safe() -> None:
@@ -121,9 +129,10 @@ class App:
 
     def changed(self, new: dict[str, Any]) -> None:
         """Do at once what a changed setting asks for."""
-        if "morning" in new:
-            self._listen_again()
         if "entities" in new:
+            self.board.wake()
+        if "integration" in new:
+            self._help(self.bridge.look())
             self.board.wake()
         if {"control", "control_address"} & set(new):
             self._help(self.home.look())
@@ -135,6 +144,7 @@ class App:
         await asyncio.gather(*jobs, return_exceptions=True)
         await self.home.close()
         await self.board.close()
+        await self.bridge.close()
         if self._keeper:
             self._keeper.cancel()
             await asyncio.gather(self._keeper, return_exceptions=True)
@@ -163,6 +173,7 @@ class App:
                     next_link = loop.time() + (LINK_USE_EVERY if linked else CHECK_EVERY)
                 await self.environments.renew()
                 await self.home.look()
+                await self.bridge.look()
                 fails = 0
             except (RuntimeProblem, ToolProblem) as err:
                 fails += 1

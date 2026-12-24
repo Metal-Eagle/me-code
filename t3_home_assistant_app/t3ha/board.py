@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -14,7 +14,6 @@ import aiohttp
 from . import speech
 from .client import Client, ToolProblem
 from .ha import HomeAssistant
-from .news import News
 from .runtime import RuntimeProblem
 from .settings import Settings, Store
 from .tasks import Tasks
@@ -58,7 +57,6 @@ class Board:
         self,
         ha: HomeAssistant,
         tasks: Tasks,
-        news: News,
         settings: Settings,
         store: Store,
         machine: Callable[[], Client | None],
@@ -66,16 +64,19 @@ class Board:
     ) -> None:
         self.ha = ha
         self.tasks = tasks
-        self.news = news
         self.settings = settings
         self.machine = machine
         """T3 Code on the user's machine, signed in as the user. Without it only voice tasks are known."""
         self._now = now
         self._store = store
         saved = store.load({})
-        self._saved: dict[str, Any] = {"since": 0.0, "told": 0.0, "morning": "", "last": None}
+        self._saved: dict[str, Any] = {"since": 0.0, "told": 0.0, "last": None}
         self._saved.update(saved if isinstance(saved, dict) else {})
         """``told``: when it was last told. ``since``: what that was about. ``last``: the last result."""
+        self.device: Callable[[], bool] = lambda: False
+        """Whether the integration shows the entities, so this must not."""
+        self.feed: Callable[[dict[str, Any]], Awaitable[None]] | None = None
+        """Gives the integration what it shows."""
         self._live: dict[str, Row] | None = None
         self._shown = True
         """Entities of an earlier run may still be there."""
@@ -161,10 +162,10 @@ class Board:
     # --------------------------------------------------------------- entities
 
     async def look(self) -> None:
-        if not self.settings.entities:
+        if self._shown and (self.device() or not self.settings.entities):
+            await self._hide()
+        if not (self.settings.entities or self.settings.integration):
             self._live = None
-            if self._shown:
-                await self._hide()
             return
         if not self.ha.available or not self.settings.machine:
             return
@@ -191,10 +192,14 @@ class Board:
 
     async def _show(self, rows: dict[str, Row]) -> None:
         """Every time, as Home Assistant forgets these when it restarts. The same again changes nothing there."""
-        self._shown = True
         waiting = sorted(row.title for row in rows.values() if row.waiting)
         running = sorted(row.title for row in rows.values() if not row.waiting)
         last = self._saved["last"] or {}
+        if self.feed:
+            await self.feed({"known": True, "running": running, "waiting": waiting, "last": self._saved["last"]})
+        if self.device() or not self.settings.entities:
+            return
+        self._shown = True
         states = [
             (str(len(running)), {"threads": running, "state_class": "measurement"}),
             (str(len(waiting)), {"threads": waiting, "state_class": "measurement"}),
@@ -205,7 +210,9 @@ class Board:
             await self.ha.show(entity, state, {"friendly_name": name, "icon": icon, **more})
 
     async def _unknown(self) -> None:
-        if not self.settings.entities:
+        if self.feed:
+            await self.feed({"known": False, "running": [], "waiting": [], "last": self._saved["last"]})
+        if self.device() or not self.settings.entities:
             return
         for entity, (name, icon) in ENTITIES.items():
             try:
@@ -228,11 +235,6 @@ class Board:
 
     async def missed(self, language: str | None) -> str:
         """The answer to "What did I miss?"."""
-        text, _ = await self._missed(language)
-        return text
-
-    async def _missed(self, language: str | None, keep: bool = True) -> tuple[str, bool]:
-        """What to say, and whether there is anything. ``keep``: the next one starts from here."""
         now = self._now().timestamp()
         told, since = self._saved["told"], self._saved["since"]
         if now - told >= AGAIN:
@@ -259,13 +261,9 @@ class Board:
                     parts.insert(1, await self._result(done[0]))
             except PROBLEMS:
                 pass
-        if keep:
-            self._tell(now, since)
-        return " ".join(filter(None, parts)) or speech.say(language, "missed_nothing"), bool(parts)
-
-    def _tell(self, now: float, since: float) -> None:
         self._saved.update(told=now, since=since)
         self._store.save(self._saved)
+        return " ".join(filter(None, parts)) or speech.say(language, "missed_nothing")
 
     @staticmethod
     def _sentence(language: str | None, kind: str, rows: list[Row]) -> str:
@@ -275,24 +273,3 @@ class Board:
         named = speech.listing(titles, speech.say(language, "and"))
         key = f"missed_{kind}_{'one' if len(rows) == 1 else 'more'}"
         return speech.say(language, key, count=len(rows), titles=named)
-
-    async def someone_is_up(self) -> None:
-        """The morning entity turned on: tell it once, when there is something and it may be said aloud."""
-        now = self._now()
-        today = now.date().isoformat()
-        if not 4 <= now.hour < 12 or self._saved["morning"] == today or not self.settings.machine:
-            return
-        if not await self.news.may_speak():
-            return
-        self._saved["morning"] = today  # At once, as a sensor can turn on twice in a second.
-        said = False
-        try:
-            language = await self.news.language()
-            text, something = await self._missed(language, keep=False)
-            if something:
-                said = await self.news.say(self.settings.ask_satellite, f"{speech.say(language, 'morning')} {text}")
-        finally:
-            if said:
-                self._tell(now.timestamp(), max(self._saved["told"], now.timestamp() - DAY))
-            else:
-                self._saved["morning"] = ""

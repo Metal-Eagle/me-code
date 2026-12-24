@@ -49,10 +49,10 @@ class Settings:
     """Minutes until it asks again, after no or no answer."""
     summary: bool = False
     """Tell about the user's own threads too, at "What did I miss?"."""
-    morning: str = ""
-    """Tell it once in the morning, when this turns on or comes home."""
     entities: bool = False
     """Show what the agents do as entities and events in Home Assistant."""
+    integration: bool = False
+    """Show it as a device, with the integration the app then installs. See bridge.py."""
     control: bool = False
     """Let agents on the machine control the home. See home.py."""
     control_address: str = ""
@@ -82,7 +82,7 @@ class Settings:
             raise ValueError("ask_projects has something that is not a project.")
         if merged["ask_satellite"] and not SATELLITE.fullmatch(merged["ask_satellite"]):
             raise ValueError("ask_satellite is not a satellite.")
-        for name in ("speaker", "tts", "presence", "morning"):
+        for name in ("speaker", "tts", "presence"):
             if merged[name] and not ENTITY.fullmatch(merged[name]):
                 raise ValueError(f"{name} is not an entity.")
         if merged["control_address"] and not HOST.fullmatch(merged["control_address"]):

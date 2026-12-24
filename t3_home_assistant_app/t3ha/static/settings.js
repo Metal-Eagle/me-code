@@ -4,8 +4,8 @@ const conversation = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) 
 const STATES = { starting: "T3 Code is starting. The first time it is downloaded, which can take a few minutes.", updating: "T3 Code is being updated.", running: "T3 Code is running.", problem: "T3 Code is not running." };
 const TASKS = { running: "Working", question: "Has a question", approval: "Needs approval in T3 Code", completed: "Done", failed: "Failed", interrupted: "Stopped", cancelled: "Stopped", rolled_back: "Undone", lost: "Lost track" };
 const ACCESS = { "auto": "asks before risky actions", "auto-accept-edits": "edits files, asks before commands", "approval-required": "asks before every change", "full-access": "never asks", "read-only": "can only read" };
-const PLAIN = ["project", "effort", "speaker", "tts", "presence", "ask_satellite", "morning", "control_address", "quiet_from", "quiet_to"];
-const SWITCHES = ["auto_update", "ask_aloud", "ask_phone", "summary", "entities", "control"];
+const PLAIN = ["project", "effort", "speaker", "tts", "presence", "ask_satellite", "control_address", "quiet_from", "quiet_to"];
+const SWITCHES = ["auto_update", "ask_aloud", "ask_phone", "summary", "integration", "entities", "control"];
 let settings = null, choices = { providers: [] }, relinking = false, accessChosen = false, chosenFor = null, lastProblem = "";
 
 async function api(name, data) {
@@ -57,7 +57,6 @@ function showSettings() {
   fill($("speaker"), choices.entities?.media_player || [], settings.speaker);
   fill($("tts"), choices.entities?.tts || [], settings.tts);
   fill($("presence"), choices.entities?.presence || [], settings.presence);
-  fill($("morning"), choices.entities?.presence || [], settings.morning);
   for (const name of ["control_address", "quiet_from", "quiet_to", "reply_seconds", "ask_again"]) $(name).value = settings[name];
   fill($("ask_satellite"), choices.entities?.assist_satellite || [], settings.ask_satellite);
   for (const name of SWITCHES) $(name).checked = settings[name];
@@ -86,6 +85,8 @@ async function refresh() {
   $("questions-problem").textContent = !now.questions ? "" : shown ? `Can't see your threads now: ${now.questions}` : "To see your threads, connect your machine again with “Show projects and threads” on.";
   $("questions-problem").hidden = !now.questions;
   for (const id of ["agents-section", "control-section"]) $(id).hidden = !now.linked;
+  $("integration-problem").textContent = now.integration.problem ? `Not working yet: ${now.integration.problem}` : ""; $("integration-problem").hidden = !now.integration.problem;
+  $("integration-restart").hidden = now.integration.status !== "restart"; $("integration-add").hidden = now.integration.status !== "add";
   $("control-problem").textContent = now.home ? `Not working yet: ${now.home}` : ""; $("control-problem").hidden = !now.home;
   $("recent").hidden = !now.tasks.length;
   if (now.linked) {
@@ -151,6 +152,7 @@ function save(change) {
 for (const name of PLAIN) $(name).addEventListener("change", () => save({ [name]: $(name).value }));
 for (const name of ["reply_seconds", "ask_again"]) $(name).addEventListener("change", () => save({ [name]: Number($(name).value) }));
 for (const name of SWITCHES) $(name).addEventListener("change", () => save({ [name]: $(name).checked }));
+$("integration").addEventListener("change", () => setTimeout(() => refresh().catch(() => {}), 1500));
 for (const name of ["notify", "ask_projects"]) $(name).addEventListener("change", () => save({ [name]: [...$(name).selectedOptions].map((option) => option.value) }));
 $("model").addEventListener("change", () => {
   efforts("");
@@ -163,6 +165,9 @@ $("channel").addEventListener("change", () => {
   if (exact) $("exact").focus(); else save({ channel: $("channel").value });
 });
 $("exact").addEventListener("change", () => save({ channel: $("exact").value.trim() }));
+$("restart").addEventListener("click", (event) => {
+  if (confirm("Restart Home Assistant now?\n\nYour automations and dashboards don't work for a minute or so.")) during(event.target, async () => { await api("restart", {}); $("saved").textContent = "Home Assistant restarts"; });
+});
 $("update").addEventListener("click", (event) => during(event.target, async () => { await api("update", {}); await refresh(); }));
 
 const inside = window.parent !== window && window.parent.__t3?.closeSettings;

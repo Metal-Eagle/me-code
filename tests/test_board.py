@@ -50,9 +50,9 @@ def ha():
 
 
 @pytest.fixture
-def board(tasks, news, ha, machine, tmp_path):
+def board(tasks, ha, machine, tmp_path):
     tasks.settings.change({"entities": True, "summary": True, "reply_seconds": 5})
-    made = Board(ha, tasks, news, tasks.settings, Store(tmp_path / "b.json"), lambda: machine, lambda: made.time)
+    made = Board(ha, tasks, tasks.settings, Store(tmp_path / "b.json"), lambda: machine, lambda: made.time)
     made.time = NOW
     return made
 
@@ -108,23 +108,6 @@ async def test_missed_only_voice(board, machine, tasks):
     assert "fix the clock" in reply.text and "Secret" not in reply.text and len(tasks.tasks) == 1
 
 
-async def test_morning(board, machine, news):
-    await board.someone_is_up()
-    assert not news.said
-    machine.add("Roof", "completed")
-    news.loud = False
-    await board.someone_is_up()
-    assert not news.said
-    news.loud = True
-    await board.someone_is_up()
-    await board.someone_is_up()
-    assert news.said == ["Good morning. This is done: Roof. Fixed it."]
-    board.time = NOW + timedelta(days=1, hours=4)
-    machine.add("Wall", "failed", ago=-86400)
-    await board.someone_is_up()
-    assert len(news.said) == 1
-
-
 @pytest.mark.parametrize("text", ["What did I miss?", "what have I missed today", "Wat heb ik gemist?", "Any news?"])
 def test_sentences(text):
     assert speech.is_missed(text)
@@ -132,3 +115,23 @@ def test_sentences(text):
 
 def test_not_every_sentence():
     assert not speech.is_missed("What did I miss in the garden app code?")
+
+
+async def test_the_integration_shows_it(board, ha, machine):
+    fed, loaded = [], []
+
+    async def feed(state):
+        fed.append(state)
+
+    board.feed, board.device = feed, lambda: bool(loaded)
+    machine.add("Roof", "running")
+    await board.look()
+    assert ha.shown and fed[-1]["running"] == ["Roof"]
+    board.settings.integration = True
+    loaded.append(1)
+    await board.look()
+    assert not ha.shown and fed[-1]["known"]
+    board.settings.entities = False
+    await board.look()
+    await board._unknown()
+    assert not ha.shown and not fed[-1]["known"]

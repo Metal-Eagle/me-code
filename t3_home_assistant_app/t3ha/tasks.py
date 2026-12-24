@@ -238,6 +238,16 @@ class Tasks:
         self._end(task, "interrupted")
         return Reply(speech.say(language, "stopped", title=task.title))
 
+    async def stop_last(self, language: str | None) -> tuple[bool, str]:
+        """For a button: whether anything was stopped, and what to say."""
+        if not self.busy:
+            return False, speech.say(language, "idle")
+        try:
+            return True, (await self._stop(None, language)).text
+        except PROBLEMS as err:
+            _LOGGER.warning("Could not stop a task: %s", err)
+            return False, speech.say(language, "refused", reason=speech.spoken(str(err))[:200])
+
     def _status(self, language: str | None) -> Reply:
         titles = [task.title for task in self.busy]
         if not titles:

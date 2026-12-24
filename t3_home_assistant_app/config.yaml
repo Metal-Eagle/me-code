@@ -1,5 +1,5 @@
 name: T3 Home Assistant App
-version: 0.7.1
+version: 0.8.0
 slug: t3_home_assistant_app
 description: T3 Code in Home Assistant, and tasks for your own machine by voice (unofficial)
 url: https://github.com/Metal-Eagle/t3-home-assistant-app
@@ -22,6 +22,11 @@ ports:
 # The voice assistant, which Home Assistant finds by itself. Its port is not open to the network.
 discovery:
   - wyoming
+  - t3_code
+# Only custom_components/t3_code is written, when the user turns that on. See t3ha/bridge.py.
+map:
+  - type: homeassistant_config
+    read_only: false
 # T3 Code keeps a database, so it must stand still while it is copied.
 backup: cold
 backup_exclude:

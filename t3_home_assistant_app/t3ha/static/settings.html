@@ -85,12 +85,16 @@
   <section id="agents-section" hidden>
     <h2>What agents are doing</h2>
     <div class="card">
-      <label class="row"><span class="what"><span class="name">Show it in Home Assistant</span><span class="hint">Four entities (T3 Code running, waiting for you, needs you, last result) and events for automations. Everyone who uses this Home Assistant can then see the titles of your threads and the last result.</span></span>
+      <p id="integration-problem" class="row problem" role="alert" hidden></p>
+      <label class="row"><span class="what"><span class="name">T3 Code as a device</span><span class="hint">Installs the T3 Code integration in Home Assistant, for a device with entities, a stop button and an action to start tasks. Home Assistant has to restart once. Everyone who uses this Home Assistant can then see the titles of your threads and the last result, and start and stop tasks.</span></span>
+        <input id="integration" type="checkbox" role="switch"></label>
+      <div class="row" id="integration-restart" hidden><span class="what"><span class="name">Restart Home Assistant to go on</span><span class="hint">The integration is copied. Home Assistant finds it when it starts.</span></span>
+        <button type="button" id="restart">Restart…</button></div>
+      <p class="row hint" id="integration-add" hidden><span>Almost done: T3 Code now shows as discovered in Home Assistant, under Settings &gt; Devices &amp; services. Choose Add there.</span></p>
+      <label class="row"><span class="what"><span class="name">Entities without a device</span><span class="hint">The same four entities, without the integration and without a restart. They can't be renamed. Not needed with the device.</span></span>
         <input id="entities" type="checkbox" role="switch"></label>
       <label class="row"><span class="what"><span class="name">“What did I miss?” about all my threads</span><span class="hint">Off, it only tells about tasks given by voice. On, anyone your satellite can hear can ask about all of them.</span></span>
         <input id="summary" type="checkbox" role="switch"></label>
-      <label class="row"><span class="what"><span class="name">Tell me in the morning</span><span class="hint">Once, between 4:00 and 12:00 and after quiet time, when this turns on. On the satellite chosen above, or else the speaker below.</span></span>
-        <span class="select"><select id="morning"><option value="">Off</option></select></span></label>
     </div>
   </section>
 

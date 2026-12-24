@@ -130,6 +130,21 @@ class HomeAssistant:
         about = (await self._request("GET", "/addons/self/info"))["data"]
         return (about.get("network") or {}).get(f"{inside}/tcp")
 
+    async def slug(self) -> str:
+        """What the app is called in Home Assistant. It is also the address of its page."""
+        return str((await self._request("GET", "/addons/self/info"))["data"]["slug"])
+
+    async def announce(self, service: str, config: dict[str, Any]) -> str:
+        """Let an integration of Home Assistant find the app. Returns the id of the announcement."""
+        return str((await self._request("POST", "/discovery", {"service": service, "config": config}))["data"]["uuid"])
+
+    async def withdraw(self, uuid: str) -> None:
+        try:
+            await self._request("DELETE", f"/discovery/{uuid}")
+        except aiohttp.ClientResponseError as err:
+            if err.status not in (400, 404):  # It is gone already.
+                raise
+
     async def show(self, entity: str, state: str, attributes: dict[str, Any]) -> None:
         await self._request("POST", f"/core/api/states/{entity}", {"state": state, "attributes": attributes})
 
@@ -164,7 +179,5 @@ class HomeAssistant:
 
     async def announce_app(self, port: int) -> None:
         """Tell Home Assistant there is a voice assistant here."""
-        await self._request(
-            "POST", "/discovery", {"service": "wyoming", "config": {"uri": f"tcp://{socket.gethostname()}:{port}"}}
-        )
+        await self.announce("wyoming", {"uri": f"tcp://{socket.gethostname()}:{port}"})
         _LOGGER.info("Home Assistant knows about this voice assistant")

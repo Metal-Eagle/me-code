@@ -1,0 +1,227 @@
+"""Puts the T3 Code integration in Home Assistant, when the user turns that on, and feeds it.
+
+Home Assistant only finds a new integration when it starts. After that the app announces
+itself, and Home Assistant offers the device under Devices & services.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import filecmp
+import hmac
+import json
+import logging
+import secrets
+import shutil
+import socket
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+import aiohttp
+from aiohttp import WSMsgType, web
+
+from .ha import HomeAssistant
+from .settings import Settings, Store
+
+_LOGGER = logging.getLogger(__name__)
+DOMAIN = "t3_code"
+SOURCE = Path(__file__).resolve().parent.parent / "integration" / DOMAIN
+CONFIG = Path("/homeassistant")
+"""Home Assistant's configuration, see map in config.yaml."""
+PORT = 8099
+ICON, OLD_ICON = "t3:house", "mdi:code-braces"
+"""The integration brings the first. The second is in config.yaml, and stays when the user has another."""
+PROBLEMS = (aiohttp.ClientError, TimeoutError, OSError, KeyError, TypeError, ValueError)
+Command = Callable[[dict[str, Any]], Awaitable[tuple[bool, str]]]
+
+
+def same(a: Path, b: Path) -> bool:
+    """The same files with the same content. What Python compiled doesn't count."""
+
+    def files(top: Path) -> set[Path]:
+        return {p.relative_to(top) for p in top.rglob("*") if p.is_file() and "__pycache__" not in p.parts}
+
+    if not b.is_dir() or files(a) != files(b):
+        return False
+    return all(filecmp.cmp(a / name, b / name, shallow=False) for name in files(a))
+
+
+def manifest(folder: Path) -> dict[str, Any]:
+    try:
+        found = json.loads((folder / "manifest.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+class Bridge:
+    def __init__(
+        self,
+        ha: HomeAssistant,
+        settings: Settings,
+        store: Store,
+        command: Command,
+        config: Path = CONFIG,
+        source: Path = SOURCE,
+    ) -> None:
+        self.ha = ha
+        self.settings = settings
+        self.status = ""
+        """restart, add or connected. Empty when it is off."""
+        self.problem = ""
+        self.changed: Callable[[], None] = lambda: None
+        self._command = command
+        self._config, self._source = config, source
+        self._store = store
+        saved = store.load({})
+        self._saved: dict[str, Any] = {"key": "", "announced": "", "installed": False}
+        self._saved.update(saved if isinstance(saved, dict) else {})
+        self._sockets: set[web.WebSocketResponse] = set()
+        self._state: dict[str, Any] = {"known": False, "running": [], "waiting": [], "last": None}
+        self._announced_now = False
+        self._icon_seen = False
+        self._lock = asyncio.Lock()
+
+    @property
+    def loaded(self) -> bool:
+        """Home Assistant has the integration, so the app must not show the same entities itself."""
+        return self.status in ("add", "connected")
+
+    # -------------------------------------------------------------- on, off
+
+    async def look(self) -> None:
+        """Make it as the settings say. Called again and again, so what fails now is done later."""
+        async with self._lock:
+            before = self.status
+            try:
+                if self.settings.integration:
+                    await self._install()
+                elif self._saved["installed"]:
+                    await self._remove()
+                self.problem = ""
+            except PROBLEMS as err:
+                self.problem = str(err) or "Home Assistant does not answer."
+                _LOGGER.info("The integration is not ready: %s", self.problem)
+            if self.status != before:
+                self.changed()
+
+    @property
+    def _target(self) -> Path:
+        return self._config / "custom_components" / DOMAIN
+
+    def _ours(self) -> bool:
+        mine = manifest(self._source)["documentation"]
+        return not self._target.is_symlink() and manifest(self._target).get("documentation") == mine
+
+    def _copy(self) -> bool:
+        """Put the files there. Whether anything was changed."""
+        target = self._target
+        if (target.is_symlink() or target.exists()) and not self._ours():
+            raise ValueError(f"There is another integration in custom_components/{DOMAIN}. Remove that first.")
+        if same(self._source, target):
+            return False
+        if not self._config.is_dir():
+            raise ValueError("The app can't reach Home Assistant's configuration.")
+        target.parent.mkdir(exist_ok=True)
+        new = target.with_name(f".{DOMAIN}.new")
+        shutil.rmtree(new, ignore_errors=True)
+        shutil.copytree(self._source, new, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.rmtree(target, ignore_errors=True)
+        new.rename(target)
+        return True
+
+    async def _install(self) -> None:
+        if await asyncio.to_thread(self._copy):
+            _LOGGER.info("The T3 Code integration is in Home Assistant's custom_components")
+        if not self._saved["installed"] or not self._saved["key"]:
+            self._saved.update(installed=True, key=self._saved["key"] or secrets.token_urlsafe(32))
+            self._store.save(self._saved)
+        running = (await self.ha.commands({"type": "manifest/get", "integration": DOMAIN}))[0]
+        if not running or running.get("version") != manifest(self._source)["version"]:
+            self.status = "restart"
+            return
+        slug = await self.ha.slug()
+        if not self._announced_now:
+            config = {"host": socket.gethostname(), "port": PORT, "key": self._saved["key"], "slug": slug}
+            self._saved["announced"] = await self.ha.announce(DOMAIN, config)
+            self._store.save(self._saved)
+            self._announced_now = True
+        added = (await self.ha.commands({"type": "config_entries/get", "domain": DOMAIN}))[0]
+        self.status = "connected" if self._sockets or added else "add"
+        if self._sockets and not self._icon_seen:
+            await self._icon(slug, OLD_ICON, ICON)
+            self._icon_seen = True
+
+    async def _icon(self, slug: str, old: str, new: str | None) -> None:
+        """Change the icon in the sidebar, unless the user chose one."""
+        panels = (await self.ha.commands({"type": "get_panels"}))[0] or {}
+        if (panels.get(slug) or {}).get("icon") == old:
+            await self.ha.commands({"type": "frontend/update_panel", "url_path": slug, "icon": new})
+
+    async def _remove(self) -> None:
+        await self._icon(await self.ha.slug(), ICON, None)
+        if self._saved["announced"]:
+            # Home Assistant then removes the device too.
+            await self.ha.withdraw(self._saved["announced"])
+        if self._ours():
+            await asyncio.to_thread(shutil.rmtree, self._target)
+        self._saved = {"key": "", "announced": "", "installed": False}
+        self._store.save(self._saved)
+        self._announced_now = self._icon_seen = False
+        self.status = ""
+        await self.close()
+        _LOGGER.info("The T3 Code integration is removed from Home Assistant")
+
+    async def close(self) -> None:
+        for one in list(self._sockets):
+            await one.close()
+
+    # ----------------------------------------------------------------- feed
+
+    async def show(self, state: dict[str, Any]) -> None:
+        if state == self._state:
+            return
+        self._state = state
+        for one in list(self._sockets):
+            try:
+                await one.send_json({"type": "state", "state": state})
+            except (ConnectionError, RuntimeError):
+                self._sockets.discard(one)
+
+    async def handle(self, request: web.Request) -> web.StreamResponse:
+        """Home Assistant's end of it is integration/t3_code/client.py."""
+        key = self._saved["key"]
+        given = request.headers.get("Authorization", "").encode()
+        if not (self.settings.integration and key and hmac.compare_digest(given, f"Bearer {key}".encode())):
+            return web.Response(status=401)
+        made = web.WebSocketResponse(heartbeat=30, max_msg_size=64 * 1024)
+        await made.prepare(request)
+        self._sockets.add(made)
+        jobs: set[asyncio.Task[None]] = set()
+        try:
+            await made.send_json({"type": "state", "state": self._state})
+            if self.status == "add":
+                self.status = "connected"
+                self.changed()
+            async for message in made:
+                if message.type is WSMsgType.TEXT:
+                    job = asyncio.create_task(self._answer(made, message.json()))
+                    jobs.add(job)
+                    job.add_done_callback(jobs.discard)
+        except (ConnectionError, ValueError) as err:
+            _LOGGER.info("The connection with Home Assistant ended: %s", err)
+        finally:
+            self._sockets.discard(made)
+        return made
+
+    async def _answer(self, to: web.WebSocketResponse, asked: dict[str, Any]) -> None:
+        try:
+            ok, text = await self._command(asked)
+        except Exception:
+            _LOGGER.exception("Could not do what Home Assistant asked")
+            ok, text = False, "Something went wrong in the app."
+        try:
+            await to.send_json({"type": "result", "id": asked.get("id"), "ok": ok, "text": text})
+        except (ConnectionError, RuntimeError):
+            _LOGGER.info("Home Assistant did not wait for the answer")

@@ -6,6 +6,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements.txt
 COPY t3ha t3ha
+COPY integration integration
 
 ARG BUILD_VERSION=dev
 ARG BUILD_ARCH=amd64

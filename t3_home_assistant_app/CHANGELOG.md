@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0
+
+- **T3 Code as a device**: turn it on, and the app puts the T3 Code integration in Home Assistant. After one restart it
+  is discovered by itself. You get the entities on a device, a button that stops the last task, and the action
+  `t3_code.start_task`. It also brings the icon of a T3 house for the sidebar.
+- For this the app can now write in Home Assistant's configuration folder. It only touches `custom_components/t3_code`,
+  and only when you turn this on or off.
+- **Tell me in the morning** is gone.
+
 ## 0.7.1
 
 - Menus on the settings page look like those of T3 Code, and long ones can be searched.

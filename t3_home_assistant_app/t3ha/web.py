@@ -15,6 +15,7 @@ from .client import ToolProblem
 from .environments import short
 from .proxy import MOUNT
 from .runtime import RuntimeProblem, scrub
+from .voice import ALLOWED as CORE
 
 _LOGGER = logging.getLogger(__name__)
 STATIC = Path(__file__).with_name("static")
@@ -32,11 +33,15 @@ APP: web.AppKey[App] = web.AppKey("app", App)
 
 def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.Application:
     may = INGRESS if allowed is None else allowed
+    core = CORE if allowed is None else allowed
 
     @web.middleware
     async def guard(request: web.Request, handler: Any) -> web.StreamResponse:
         if request.path == "/health":
             return await handler(request)
+        if request.path == "/integration":
+            # Home Assistant itself, not a browser. It has its own key as well.
+            return await app.bridge.handle(request) if request.remote in core else web.Response(status=403)
         if request.remote not in may:
             raise web.HTTPForbidden(text="Open this page from Home Assistant.")
         if request.path.startswith(f"{MOUNT}/"):
@@ -72,6 +77,7 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
                 "page": f"{MOUNT[1:]}/",
                 "questions": app.asker.problem,
                 "home": app.home.problem,
+                "integration": {"status": app.bridge.status, "problem": app.bridge.problem},
                 "links": [{"id": short(one["environmentId"]), "name": one.get("label", "")} for one in app.links],
                 "machine": short(app.settings.machine),
                 "shown": sorted(short(one) for one in app.environments.known),
@@ -159,6 +165,17 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
         await app.update()
         return web.json_response({})
 
+    async def restart(_: web.Request) -> web.Response:
+        try:
+            await app.ha.act("homeassistant.restart", {})
+        except aiohttp.ClientResponseError as err:
+            raise ValueError(
+                "Home Assistant did not restart. Look at its logs: its configuration may be wrong."
+            ) from err
+        except (aiohttp.ClientError, TimeoutError):
+            _LOGGER.info("Home Assistant went away, as it should when it restarts")
+        return web.json_response({})
+
     async def ask(request: web.Request) -> web.Response:
         data = await body(request)
         conversation = str(data.get("conversation", ""))
@@ -182,6 +199,7 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
         ("unlink", unlink),
         ("settings", settings),
         ("update", update),
+        ("restart", restart),
         ("ask", ask),
     ):
         made.router.add_post(f"/api/{name}", handler)
