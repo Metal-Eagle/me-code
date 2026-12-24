@@ -18,9 +18,7 @@ from .tasks import Tasks
 _LOGGER = logging.getLogger(__name__)
 
 NAME = "T3 Home Assistant App"
-CREDIT = Attribution(
-    name="T3 Home Assistant App (unofficial)", url="https://github.com/Metal-Eagle/t3-home-assistant-app"
-)
+CREDIT = Attribution(name="T3 Home Assistant App", url="https://github.com/Metal-Eagle/t3-home-assistant-app")
 ALLOWED = {"127.0.0.1", "::1", "172.30.32.1"}
 """This machine, and Home Assistant itself on the Supervisor's network. Other apps
 are on that network too, and must not be able to give tasks."""

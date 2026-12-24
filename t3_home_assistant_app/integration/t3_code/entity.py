@@ -22,7 +22,7 @@ class T3CodeEntity(Entity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name="T3 Code",
-            manufacturer="T3 Home Assistant App (unofficial)",
+            manufacturer="T3 Home Assistant App",
             entry_type=DeviceEntryType.SERVICE,
             sw_version=(self.client.state or {}).get("t3"),
             configuration_url=f"homeassistant://{entry.data['slug']}",

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1
+
+- The integration is now called **T3 Code**, without "(unofficial)". That word is only in the readme now. With **T3 Code
+  as a device** on, restart Home Assistant once to see the new name.
+- New banner: light, with a blue house.
+
 ## 0.9.0
 
 - Faster: the settings open in about half the time, and T3 Code's page opens sooner in a browser that has not seen that

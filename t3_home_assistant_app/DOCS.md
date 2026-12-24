@@ -1,7 +1,5 @@
 # T3 Home Assistant App
 
-**Unofficial. Not made by, or affiliated with, T3 Tools, Inc.**
-
 T3 Code's own web interface in Home Assistant's sidebar, and tasks by voice.
 
 Say something to a voice satellite, and an agent on your own T3 Code machine does it.
