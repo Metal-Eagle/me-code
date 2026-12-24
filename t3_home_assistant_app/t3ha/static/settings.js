@@ -52,53 +52,30 @@ function showSettings() {
   $("exact-label").hidden = known;
   $("notify").replaceChildren(...[...new Set([...(choices.notify || []), ...settings.notify])].map((name) => {
     const label = document.createElement("label"), box = document.createElement("input");
-    label.className = "check"; box.type = "checkbox"; box.value = name; box.checked = settings.notify.includes(name);
+    box.type = "checkbox"; box.value = name; box.checked = settings.notify.includes(name);
     label.append(box, name.replace(/^notify\./, "").replaceAll("_", " "));
     return label;
   }));
 }
 
-function show(name) {
-  for (const one of ["code", "voice"]) {
-    const tab = $(`tab-${one}`), on = one === name;
-    tab.setAttribute("aria-selected", on); tab.tabIndex = on ? 0 : -1; $(`${one}-panel`).hidden = !on;
-  }
-}
-for (const one of ["code", "voice"]) {
-  $(`tab-${one}`).addEventListener("click", () => show(one));
-  $(`tab-${one}`).addEventListener("keydown", (event) => {
-    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-    const other = one === "code" ? "voice" : "code";
-    show(other); $(`tab-${other}`).focus();
-  });
-}
-
-/** T3 Code's own page. It finds its server again by itself, but a new version needs a new page. */
-function showCode(now) {
-  const frame = $("code-page");
-  const version = [now.t3, ...now.shown].join();
-  if (now.state === "running" && frame.dataset.version !== version) { frame.dataset.version = version; frame.src = now.page; frame.hidden = false; }
-  $("waiting").textContent = now.problem || STATES[now.state] || now.state;
-  $("waiting").hidden = !frame.hidden;
-}
-
 async function refresh() {
   const now = await api("state");
-  showCode(now);
   $("machine-choice").hidden = now.links.length < 2 && (now.linked || !now.links.length);
   if (document.activeElement !== $("machine-id")) fill($("machine-id"), now.links, now.machine);
-  $("status").textContent = STATES[now.state] || now.state;
+  $("status").textContent = STATES[now.state] || now.state; $("status").hidden = now.state === "running";
   if (now.problem !== lastProblem) problem(lastProblem = now.problem);
   $("linked").hidden = !now.linked;
-  const shown = now.shown.includes(now.machine);
-  $("not-shown").hidden = !now.linked || shown;
-  $("link").hidden = now.linked && shown && !relinking;
+  const shown = now.shown.includes(now.machine), form = !now.linked || !shown || relinking;
+  $("link").hidden = !form;
+  $("link-help").firstElementChild.firstChild.textContent = now.linked && !shown ? "Its projects are not in T3 Code here yet. To show them, run " : "Run ";
+  $("relink").hidden = form && !relinking;
   if (now.linked && now.link && !accessChosen) { accessChosen = true; $("access").value = now.link.access; }
-  $("try-section").hidden = !now.linked;
+  $("tasks-section").hidden = !now.linked;
+  $("recent").hidden = !now.tasks.length;
   if (now.linked) {
     $("machine").textContent = now.link?.label || "Linked machine";
-    $("reach").textContent = !now.link ? "is not checked yet" : now.link.status === "reachable" ? "is connected" : now.link.status === "expired" ? "has to be linked again" : "does not answer now";
-    $("link-detail").textContent = now.link ? `A task there ${ACCESS[now.link.access] || now.link.access}.` : "";
+    const reach = !now.link ? "Not checked yet." : now.link.status === "reachable" ? "Connected." : now.link.status === "expired" ? "Has to be connected again." : "Does not answer now.";
+    $("link-detail").textContent = now.link ? `${reach} A voice task there ${ACCESS[now.link.access] || now.link.access}.` : reach;
   }
   $("t3-version").textContent = now.t3 ? `Version ${now.t3}${now.newest && now.newest !== now.t3 ? (now.ahead ? `, newer than this channel has (${now.newest}). It switches when the channel catches up.` : `. Available: ${now.newest}`) : ""}` : "Not running";
   $("tasks").replaceChildren(...now.tasks.map((task) => {
@@ -127,7 +104,7 @@ $("link").addEventListener("submit", (event) => {
   });
 });
 $("access").addEventListener("change", () => { $("full-warning").hidden = $("access").value !== "full-access"; });
-$("relink").addEventListener("click", () => { relinking = !relinking; $("link").hidden = !relinking; if (relinking) $("address").focus(); });
+$("relink").addEventListener("click", () => { relinking = !relinking; refresh().then(() => { if (relinking) $("address").focus(); }).catch((error) => problem(error.message)); });
 $("machine-id").addEventListener("change", (event) => {
   if (event.target.value) during(event.target, async () => { await api("machine", { id: event.target.value }); event.target.blur(); await refresh(); });
 });
@@ -145,22 +122,33 @@ $("try").addEventListener("submit", (event) => {
     await refresh();
   });
 });
-$("model").addEventListener("change", () => efforts(""));
-$("channel").addEventListener("change", () => { $("exact-label").hidden = $("channel").value !== "exact"; });
-
-async function save() {
-  const [provider, model] = $("model").value ? JSON.parse($("model").value) : ["", ""];
-  const next = { provider, model, wait_seconds: Number($("wait_seconds").value), auto_update: $("auto_update").checked, notify: [...$("notify").querySelectorAll("input:checked")].map((box) => box.value), channel: $("channel").value === "exact" ? $("exact").value.trim() : $("channel").value };
-  for (const name of PLAIN) next[name] = $(name).value;
-  await api("settings", next);
-  settings = { ...settings, ...next };
-}
-$("settings").addEventListener("submit", (event) => {
-  event.preventDefault();
+/** Every choice is saved at once, like T3 Code does it. */
+async function save(change) {
+  problem("");
   $("saved").textContent = "";
-  during(event.submitter, async () => { await save(); $("saved").textContent = "Saved."; });
+  try { await api("settings", change); settings = { ...settings, ...change }; $("saved").textContent = "Saved"; } catch (error) { problem(error.message); }
+}
+for (const name of PLAIN) $(name).addEventListener("change", () => save({ [name]: $(name).value }));
+$("wait_seconds").addEventListener("change", () => save({ wait_seconds: Number($("wait_seconds").value) }));
+$("auto_update").addEventListener("change", () => save({ auto_update: $("auto_update").checked }));
+$("notify").addEventListener("change", () => save({ notify: [...$("notify").querySelectorAll("input:checked")].map((box) => box.value) }));
+$("model").addEventListener("change", () => {
+  efforts("");
+  const [provider, model] = $("model").value ? JSON.parse($("model").value) : ["", ""];
+  save({ provider, model, effort: "" });
 });
-$("update").addEventListener("click", (event) => during(event.target, async () => { await save(); await api("update", {}); await refresh(); }));
+$("channel").addEventListener("change", () => {
+  const exact = $("channel").value === "exact";
+  $("exact-label").hidden = !exact;
+  if (exact) $("exact").focus(); else save({ channel: $("channel").value });
+});
+$("exact").addEventListener("change", () => save({ channel: $("exact").value.trim() }));
+$("update").addEventListener("click", (event) => during(event.target, async () => { await api("update", {}); await refresh(); }));
+
+const inside = window.parent !== window && window.parent.__t3?.closeSettings;
+$("close").hidden = !inside;
+$("close").addEventListener("click", () => inside());
+if (inside) document.addEventListener("keydown", (event) => { if (event.key === "Escape") inside(); });
 
 refresh().catch((error) => problem(error.message));
 setInterval(() => refresh().catch(() => { $("status").textContent = "The app does not answer."; }), 5000);

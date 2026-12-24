@@ -21,7 +21,7 @@ STATIC = Path(__file__).with_name("static")
 INGRESS = {"172.30.32.2"}
 """Home Assistant's ingress, which has already checked who it is."""
 HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; frame-ancestors 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
@@ -55,6 +55,9 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
 
     async def page(_: web.Request) -> web.FileResponse:
         return web.FileResponse(STATIC / "index.html")
+
+    async def settings_page(_: web.Request) -> web.FileResponse:
+        return web.FileResponse(STATIC / "settings.html")
 
     async def state(_: web.Request) -> web.Response:
         link = app.link and {k: app.link.get(k) for k in ("label", "status", "access", "expiresAt")}
@@ -162,6 +165,7 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
     made = web.Application(middlewares=[guard], client_max_size=64 * 1024)
     made[APP] = app
     made.router.add_get("/", page)
+    made.router.add_get("/settings", settings_page)
     made.router.add_get("/health", health)
     made.router.add_get("/api/state", state)
     made.router.add_get("/api/choices", choices)

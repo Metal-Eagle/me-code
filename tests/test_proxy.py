@@ -136,6 +136,11 @@ async def test_page_only_for_home_assistant(t3, aiohttp_client):
     assert (await others.get(f"{MOUNT}/", headers=FROM_HA)).status == 403
 
 
+async def test_settings_page(t3):
+    answer = await t3.get("/settings")
+    assert answer.status == 200 and "frame-ancestors 'self'" in answer.headers["Content-Security-Policy"]
+
+
 def test_change():
     script = 'm=function(e){return`/`+e};new Worker(`/assets/w.js`);x=()=>window.location.reload();y="/api/z"'
     assert change(script, "text/javascript", "/b") == (

@@ -1,0 +1,72 @@
+/* The sizes are those of T3 Code's own settings. theme.js brings its colours; these are for without it. */
+:root { color-scheme: light dark; --background: #fcfcfc; --foreground: #262626; --card: #fff; --muted-foreground: #6b6b6b; --border: #e8e8e8; --input: #dedede; --primary: #4f46e5; --primary-foreground: #fff; --accent: #f3f3f3; --destructive: #c62828; --ring: #4f46e5; --popover: #fff; --font-sans: system-ui, sans-serif; }
+@media (prefers-color-scheme: dark) { :root { --background: #000; --foreground: #f5f5f5; --card: #0c0c0c; --muted-foreground: #a1a1a1; --border: #1c1c1c; --input: #2a2a2a; --primary: #3b63f3; --accent: #161616; --destructive: #f26d6d; --ring: #3b63f3; --popover: #111; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; margin: 0; background: var(--background); color: var(--foreground); font: 14px/20px var(--font-sans); -webkit-font-smoothing: antialiased; }
+header { display: flex; flex: none; align-items: center; gap: 12px; height: 48px; padding: 0 8px 0 20px; border-bottom: 1px solid var(--border); }
+h1 { display: flex; gap: 12px; margin: 0 auto 0 0; font-size: 14px; font-weight: 500; }
+h1 span, #saved { color: var(--muted-foreground); }
+#saved { font-size: 12px; }
+main { flex: 1; min-height: 0; overflow: auto; padding: 24px max(24px, calc((100% - 848px) / 2)) 48px; }
+section { margin-bottom: 32px; }
+h2 { margin: 0 0 10px; padding: 0 16px; font-size: 16px; line-height: 28px; font-weight: 600; }
+.card { margin: 0; padding: 0; list-style: none; background: color-mix(in srgb, var(--card) 40%, transparent); border: 1px solid var(--border); border-radius: 12px; }
+.row, #tasks li { display: flex; align-items: center; justify-content: space-between; gap: 12px 32px; min-width: 0; margin: 0; padding: 12px 16px; border: 0 solid var(--border); }
+.card > :not([hidden]) ~ .row, .card > :not([hidden]) ~ form, form > :not([hidden]) ~ .row, #tasks li + li { border-top-width: 1px; }
+.card > :not([hidden]) ~ form:not(.row) { border-top: 1px solid var(--border); }
+.what { flex: 1; min-width: 0; }
+.name { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.hint { font-size: 12px; line-height: 18px; color: var(--muted-foreground); }
+.what .hint { display: block; max-width: 672px; margin-top: 4px; }
+.actions { display: flex; flex: none; align-items: center; gap: 8px; }
+.end { justify-content: flex-end; }
+input:not([type="checkbox"]), select, button { height: 28px; padding: 0 9px; font: inherit; color: inherit; background-color: light-dark(var(--popover), color-mix(in srgb, var(--input) 32%, transparent)); border: 1px solid var(--input); border-radius: 8px; }
+input:not([type="checkbox"]), .select { flex: none; width: 224px; }
+input[type="number"] { width: 80px; }
+input[type="time"] { width: 128px; }
+::placeholder { color: var(--muted-foreground); opacity: .7; }
+.select { position: relative; }
+.select select { width: 100%; padding-right: 28px; appearance: none; text-overflow: ellipsis; cursor: pointer; }
+.select::after { content: ""; position: absolute; top: 9px; right: 12px; width: 6px; height: 6px; border: solid var(--muted-foreground); border-width: 0 1px 1px 0; transform: rotate(45deg); pointer-events: none; }
+option { color: var(--foreground); background: var(--popover); }
+button { flex: none; font-weight: 500; white-space: nowrap; cursor: pointer; }
+button:hover, select:hover { background-color: var(--accent); }
+button.primary { color: var(--primary-foreground); background: var(--primary); border-color: var(--primary); }
+button.primary:hover { filter: brightness(1.1); }
+button.danger { color: var(--destructive); }
+button.icon { display: grid; place-items: center; width: 28px; padding: 0; background: none; border-color: transparent; }
+button.icon:hover { background: var(--accent); }
+.icon svg { width: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+button:disabled { opacity: .64; cursor: progress; }
+:is(input, select, button):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+input[role="switch"] { flex: none; width: 30px; height: 18px; margin: 0; padding: 2px; appearance: none; background: var(--input); border-radius: 9px; cursor: pointer; }
+input[role="switch"]::before { content: ""; display: block; width: 14px; height: 14px; background: var(--muted-foreground); border-radius: 50%; transition: transform .15s; }
+input[role="switch"]:checked { background: var(--primary); }
+input[role="switch"]:checked::before { background: var(--primary-foreground); transform: translateX(12px); }
+fieldset { align-items: flex-start; }
+legend { float: left; padding: 0; }
+#notify { display: grid; gap: 8px; width: 224px; }
+#notify label { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; }
+#notify input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+#tasks li span:last-child, .note, footer { color: var(--muted-foreground); }
+.note { margin: 0 16px 16px; }
+.problem, .note.problem { color: var(--destructive); }
+#answer:empty { display: none; }
+code { padding: 1px 5px; font-size: 12px; background: var(--accent); border-radius: 4px; }
+footer { padding: 0 16px; font-size: 12px; }
+@media (max-width: 640px) {
+  main { padding: 24px 26px 48px; }
+  h2 { padding: 0 12px; }
+  .row { flex-direction: column; align-items: stretch; padding: 12px; }
+  #tasks li, .end { flex-direction: row; align-items: center; flex-wrap: wrap; }
+  label.row:has([role="switch"]), .row > button { align-items: flex-start; align-self: flex-start; }
+  input:not([type="checkbox"]), select, button { height: 32px; font-size: 16px; }
+  button { font-size: 14px; }
+  input:not([type="checkbox"]), .select, #notify { width: 100%; }
+  input[type="number"] { width: 112px; }
+  .actions input { flex: 1; min-width: 0; }
+  .select::after { top: 11px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

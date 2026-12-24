@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Assistant settings</title>
+<link rel="stylesheet" href="static/settings.css">
+<script src="static/theme.js"></script>
+</head>
+<body>
+<header>
+  <h1><span>Settings</span><span aria-hidden="true">/</span>Home Assistant</h1>
+  <span id="saved" role="status"></span>
+  <button type="button" id="close" class="icon" aria-label="Close settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+</header>
+<main>
+  <p id="status" class="note" role="status" hidden></p>
+  <p id="problem" class="note problem" role="alert" hidden></p>
+
+  <section>
+    <h2>Machine</h2>
+    <div class="card">
+      <div id="linked" class="row" hidden><span class="what"><span class="name" id="machine"></span><span class="hint" id="link-detail"></span></span>
+        <span class="actions"><button type="button" id="relink">Change…</button><button type="button" id="unlink" class="danger">Remove</button></span></div>
+      <label class="row" id="machine-choice" hidden><span class="what"><span class="name">Machine for voice</span><span class="hint">More than one machine is linked. This one gets what you say.</span></span>
+        <span class="select"><select id="machine-id"><option value="">Choose one</option></select></span></label>
+      <form id="link">
+        <p class="row hint" id="link-help"><span>Run <code>t3 pair</code> on the machine where your agents work. Paste the link it shows, or fill in the address and the code. You do this once.</span></p>
+      <label class="row"><span class="what"><span class="name">Address or pairing link</span><span class="hint">An address Home Assistant can reach.</span></span>
+        <input id="address" autocomplete="off" spellcheck="false" placeholder="192.168.1.50:3773" required></label>
+      <label class="row"><span class="what"><span class="name">Pairing code</span><span class="hint">Not needed with a pairing link.</span></span>
+        <input id="code" type="password" autocomplete="off"></label>
+      <label class="row"><span class="what"><span class="name">Show projects and threads</span><span class="hint">In T3 Code here, in every browser. Every Home Assistant administrator can then do everything on that machine that T3 Code can.</span></span>
+        <input id="show" type="checkbox" role="switch" checked></label>
+      <label class="row"><span class="what"><span class="name">Access for voice</span><span class="hint">What a task you give by voice may do there.</span></span>
+        <span class="select"><select id="access"><option value="auto" selected>Auto: asks before risky actions</option><option value="auto-accept-edits">Edit files, ask before commands</option><option value="approval-required">Ask before every change</option><option value="full-access">Full access: never asks</option></select></span></label>
+        <p id="full-warning" class="row problem" hidden>Anyone your voice assistant can hear, a TV included, can then run commands on that machine without a check.</p>
+        <div class="row end"><button class="primary">Connect</button></div>
+      </form>
+    </div>
+  </section>
+
+  <section id="tasks-section" hidden>
+    <h2>Voice tasks</h2>
+    <div class="card">
+      <label class="row"><span class="what"><span class="name">Default project</span><span class="hint">Where a task you give by voice starts. Say “In garden app, …” to use another one once.</span></span>
+        <span class="select"><select id="project"><option value="">None: a new empty folder</option></select></span></label>
+      <label class="row"><span class="what"><span class="name">Model</span></span>
+        <span class="select"><select id="model"><option value="">Automatic</option></select></span></label>
+      <label class="row"><span class="what"><span class="name">Effort</span></span>
+        <span class="select"><select id="effort"><option value="">Default</option></select></span></label>
+      <label class="row"><span class="what"><span class="name">Wait for an answer</span><span class="hint">Seconds. After that it says “I'm on it” and tells you when it's done.</span></span>
+        <input id="wait_seconds" type="number" min="3" max="50"></label>
+      <form id="try" class="row"><label class="what" for="say"><span class="name">Try it</span><span class="hint">Type what you would say.</span></label>
+        <span class="actions"><input id="say" autocomplete="off" placeholder="What is the capital of France?" required><button>Send</button></span></form>
+      <p id="answer" class="row" role="status"></p>
+    </div>
+  </section>
+
+  <section id="recent" hidden>
+    <h2>Recent tasks</h2>
+    <ul id="tasks" class="card"></ul>
+  </section>
+
+  <section>
+    <h2>News about tasks</h2>
+    <div class="card">
+      <label class="row"><span class="what"><span class="name">Speaker</span><span class="hint">Used when the satellite you asked can't speak the news.</span></span>
+        <span class="select"><select id="speaker"><option value="">None</option></select></span></label>
+      <label class="row"><span class="what"><span class="name">Voice</span><span class="hint">For that speaker.</span></span>
+        <span class="select"><select id="tts"><option value="">None</option></select></span></label>
+      <label class="row"><span class="what"><span class="name">Speak only when this is on or home</span></span>
+        <span class="select"><select id="presence"><option value="">Always</option></select></span></label>
+      <div class="row"><span class="what"><span class="name">Quiet time</span><span class="hint">Nothing is spoken then.</span></span>
+        <span class="actions"><input id="quiet_from" type="time" aria-label="Quiet from"><span aria-hidden="true">–</span><input id="quiet_to" type="time" aria-label="Quiet until"></span></div>
+      <fieldset class="row"><legend class="what"><span class="name">Also send to</span><span class="hint">With none chosen, news shows in Home Assistant's own notifications.</span></legend>
+        <div id="notify"></div></fieldset>
+    </div>
+  </section>
+
+  <section>
+    <h2>T3 Code in this app</h2>
+    <div class="card">
+      <div class="row"><span class="what"><span class="name">Version</span><span class="hint" id="t3-version"></span></span>
+        <button type="button" id="update">Update now</button></div>
+      <label class="row"><span class="what"><span class="name">Releases</span><span class="hint">Nightly gets changes first, and breaks more often.</span></span>
+        <span class="select"><select id="channel"><option value="stable">Stable</option><option value="nightly">Nightly</option><option value="exact">One exact version</option></select></span></label>
+      <label class="row" id="exact-label" hidden><span class="what"><span class="name">Exact version</span></span>
+        <input id="exact" autocomplete="off" placeholder="0.1.17"></label>
+      <label class="row"><span class="what"><span class="name">Update by itself</span><span class="hint">Only when no task is running.</span></span>
+        <input id="auto_update" type="checkbox" role="switch"></label>
+    </div>
+  </section>
+  <footer>T3 Home Assistant App is unofficial. Not made by, or affiliated with, T3 Tools, Inc.</footer>
+</main>
+<script src="static/settings.js"></script>
+</body>
+</html>

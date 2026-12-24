@@ -2,104 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>T3 Code</title>
-<link rel="stylesheet" href="static/page.css">
+<link rel="stylesheet" href="static/shell.css">
 </head>
 <body>
-<nav role="tablist" aria-label="T3 Home Assistant App">
-  <button type="button" role="tab" id="tab-code" aria-controls="code-panel" aria-selected="true">T3 Code</button>
-  <button type="button" role="tab" id="tab-voice" aria-controls="voice-panel" aria-selected="false" tabindex="-1">Voice</button>
+<!-- Only there while T3 Code can't show the app's settings in its own settings. -->
+<nav id="bar" aria-label="T3 Home Assistant App" hidden>
+  <button type="button" id="to-code" aria-pressed="true">T3 Code</button>
+  <button type="button" id="to-settings" aria-pressed="false">App settings</button>
 </nav>
-<div id="code-panel" role="tabpanel" aria-labelledby="tab-code">
-  <p id="waiting" role="status">Loading…</p>
-  <iframe id="code-page" title="T3 Code" allow="microphone; camera; clipboard-read; clipboard-write; fullscreen; autoplay" hidden></iframe>
-</div>
-<div id="voice-panel" role="tabpanel" aria-labelledby="tab-voice" hidden>
-<main>
-  <header>
-    <h1>Voice</h1>
-    <p id="status" role="status">Loading…</p>
-  </header>
-  <p id="problem" class="problem" role="alert" hidden></p>
-
-  <section>
-    <h2>Machine that gets what you say</h2>
-    <label id="machine-choice" hidden>Linked machine <select id="machine-id"><option value="">Choose one</option></select></label>
-    <div id="linked" hidden>
-      <p><strong id="machine"></strong> <span id="reach"></span></p>
-      <p class="hint" id="link-detail"></p>
-      <button type="button" id="relink" class="quiet">Link again or change access</button>
-      <button type="button" id="unlink" class="quiet danger">Remove link</button>
-    </div>
-    <form id="link">
-      <p id="not-shown" class="problem" hidden>Its projects are not in the T3 Code tab yet. Make one more code to show them, in every browser.</p>
-      <p>Run <code>t3 pair</code> on the machine where your agents work. Paste the link it shows, or fill in the address and the code. You do this once.</p>
-      <label>Address or pairing link
-        <input id="address" autocomplete="off" spellcheck="false" placeholder="192.168.1.50:3773" required></label>
-      <label>Pairing code
-        <input id="code" type="password" autocomplete="off" placeholder="Not needed with a pairing link"></label>
-      <label>What tasks may do there
-        <select id="access">
-          <option value="auto" selected>Auto: asks before risky actions</option>
-          <option value="auto-accept-edits">Edit files, ask before commands</option>
-          <option value="approval-required">Ask before every change</option>
-          <option value="full-access">Full access: never asks</option>
-        </select></label>
-      <label class="check"><input id="show" type="checkbox" checked> Show its projects and threads in the T3 Code tab</label>
-      <p class="hint">Every Home Assistant administrator can then do everything on that machine that T3 Code can.</p>
-      <p id="full-warning" class="problem" hidden>Anyone your voice assistant can hear, a TV included, can then run commands on that machine without a check.</p>
-      <button>Connect</button>
-    </form>
-  </section>
-
-  <section id="try-section" hidden>
-    <h2>Try it</h2>
-    <form id="try">
-      <label>Say something
-        <input id="say" autocomplete="off" placeholder="What is the capital of France?" required></label>
-      <button>Send</button>
-    </form>
-    <p id="answer" role="status"></p>
-    <ul id="tasks"></ul>
-  </section>
-
-  <form id="settings">
-    <section>
-      <h2>Tasks</h2>
-      <label>Start in project <select id="project"><option value="">None: a new empty folder</option></select></label>
-      <label>Model <select id="model"><option value="">Automatic</option></select></label>
-      <label>Effort <select id="effort"><option value="">Default</option></select></label>
-      <label>Wait for an answer (seconds) <input id="wait_seconds" type="number" min="3" max="50"></label>
-      <p class="hint">After that it says “I'm on it” and tells you when it's done.</p>
-    </section>
-    <section>
-      <h2>News about tasks</h2>
-      <p class="hint">Spoken on the satellite you asked, when Home Assistant can. Otherwise on this speaker.</p>
-      <label>Speaker <select id="speaker"><option value="">None</option></select></label>
-      <label>Voice <select id="tts"><option value="">None</option></select></label>
-      <label>Speak only when this is on or home <select id="presence"><option value="">Always</option></select></label>
-      <div class="pair">
-        <label>Quiet from <input id="quiet_from" type="time"></label>
-        <label>until <input id="quiet_to" type="time"></label>
-      </div>
-      <fieldset><legend>Also send to</legend><div id="notify"></div>
-        <p class="hint">With none chosen, news shows in Home Assistant's own notifications.</p></fieldset>
-    </section>
-    <section>
-      <h2>T3 Code in this app</h2>
-      <p id="t3-version"></p>
-      <label>Releases
-        <select id="channel"><option value="stable">Stable</option><option value="nightly">Nightly</option><option value="exact">One exact version</option></select></label>
-      <label id="exact-label" hidden>Version <input id="exact" autocomplete="off" placeholder="0.1.17"></label>
-      <label class="check"><input id="auto_update" type="checkbox"> Update by itself when no task is running</label>
-      <button type="button" id="update" class="quiet">Update now</button>
-    </section>
-    <div class="save"><button>Save</button> <span id="saved" role="status"></span></div>
-  </form>
-  <footer>Unofficial. Not made by, or affiliated with, T3 Tools, Inc.</footer>
-</main>
-</div>
-<script src="static/page.js"></script>
+<p id="waiting" role="status">Loading…</p>
+<iframe id="code-page" title="T3 Code" allow="microphone; camera; clipboard-read; clipboard-write; fullscreen; autoplay" hidden></iframe>
+<iframe id="settings-page" title="App settings" hidden></iframe>
+<script src="static/shell.js"></script>
 </body>
 </html>

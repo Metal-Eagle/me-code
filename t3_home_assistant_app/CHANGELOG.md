@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- The app's settings are now in T3 Code's own settings, under **Home Assistant**, and look the same. The bar on top is gone.
+- **Default project** for voice is near the top. Every choice is saved at once.
+
 ## 0.3.0
 
 - Connect your machine once, on the **Voice** tab: its projects and threads then show in T3 Code here, in every browser
