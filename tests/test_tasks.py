@@ -72,7 +72,7 @@ async def test_ends_while_the_opening_is_read(tasks, t3, news, monkeypatch):
     async def opening(task, until):
         task.answer = "It works."
         tasks._end(task, "completed")
-        tasks._report(task)
+        tasks.report(task)
         return "I'll do it."
 
     monkeypatch.setattr(tasks, "_opening", opening)
@@ -113,13 +113,13 @@ async def test_elsewhere_or_later_is_not_an_answer(tasks, t3):
     assert len(t3.of("t3_thread_launch")) == 3
 
 
-async def test_question_after_the_wait_is_asked_aloud(tasks, t3, news, until):
+async def test_question_after_the_wait_is_asked_aloud(tasks, asker, t3, news, until):
     t3.script = {"drink": [("running", ""), ("question", TEA), ("completed", "Enjoy.")]}
     await tasks.handle("Get a drink", "c1", device="hall")
-    news.reply = "coffee"
+    news.replies = ["yes", "coffee"]
     t3.threads["t1"]["steps"].pop(0)
     await until(lambda: news.told)
-    assert len(news.asked) == 1 and "Enjoy." in news.told[0][1]
+    assert len(news.asked) == 2 and "Enjoy." in news.told[0][1]
 
 
 async def test_approval(tasks, t3, news, until):

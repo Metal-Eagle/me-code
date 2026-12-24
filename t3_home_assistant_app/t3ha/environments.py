@@ -98,6 +98,12 @@ class Environments:
         except (EnvironmentProblem, KeyError):
             _LOGGER.info("The replaced sign-in could not be ended. It ends by itself within 30 days.")
 
+    def keep_tools(self, machine: str, token: str) -> None:
+        """The sign-in for T3 Code's tools there, see client.py."""
+        if one := self.known.get(machine):
+            one["tools"] = token
+            self._store.save(self.known)
+
     def remove(self, machine: str) -> None:
         """Forget the sign-in. The user ends it on the machine itself."""
         self.known.pop(machine, None)

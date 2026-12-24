@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- Questions from your own threads can be asked aloud, and your answer goes to T3 Code. Off until you turn it on under
+  **Questions by voice** and choose the projects and the satellite.
+- It first asks if it may ask. After "no" or no answer it asks again in 15 minutes, or the time you choose. This is also
+  how questions about voice tasks are asked now, unless you are still in the conversation about that task.
+- "Ask me in an hour" sets another time, and "I'll do it on screen" stops it for that question.
+- An answer that is none of the options is said back first. "Tea" is enough for "Tea (Recommended)".
+
 ## 0.5.0
 
 - You hear something within about five seconds: the answer, or else the agent's own short "I'm going to do that". It then

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import socket
@@ -49,6 +50,37 @@ class HomeAssistant:
     async def services(self) -> dict[str, list[str]]:
         found = await self._request("GET", "/core/api/services")
         return {domain["domain"]: list(domain["services"]) for domain in found}
+
+    async def language(self) -> str:
+        return str((await self._request("GET", "/core/api/config"))["language"])
+
+    async def incubator_devices(self) -> list[dict[str, str]]:
+        """Voice Incubator's satellites. They have no entity, so only the device registry knows them."""
+        if not self.available:
+            raise aiohttp.ClientError("not running inside Home Assistant")
+        async with (
+            asyncio.timeout(20),
+            self._session.ws_connect(f"{self.url}/core/websocket", max_msg_size=0) as socket_,
+        ):
+            await socket_.receive_json()
+            await socket_.send_json({"type": "auth", "access_token": self._token})
+            if (await socket_.receive_json()).get("type") != "auth_ok":
+                raise aiohttp.ClientError("Home Assistant refused the sign-in")
+            found = []
+            for number, kind in enumerate(("device", "area"), 1):
+                await socket_.send_json({"id": number, "type": f"config/{kind}_registry/list"})
+                found.append((await socket_.receive_json()).get("result") or [])
+        areas = {area["area_id"]: area["name"] for area in found[1]}
+        return [
+            {
+                "id": device["id"],
+                "name": ": ".join(
+                    filter(None, (areas.get(device["area_id"]), device["name_by_user"] or device["name"]))
+                ),
+            }
+            for device in found[0]
+            if any(one[0] == "voice_incubator" for one in device["identifiers"]) and not device["disabled_by"]
+        ]
 
     async def act(self, action: str, data: dict[str, Any], answer: bool = False, timeout: float = 60) -> Any:
         """Run an action. With ``answer``, return what it says back."""

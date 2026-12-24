@@ -11,7 +11,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import aiohttp
 
-from .client import Client, ToolProblem
+from .asker import Asker
+from .client import Client, MachineClient, ToolProblem
 from .environments import Environments
 from .ha import HomeAssistant
 from .news import News
@@ -34,12 +35,16 @@ class App:
     ):
         self.store = Store(data / "settings.json")
         self.settings: Settings = load_settings(self.store)
+        self._session = session
         self.runtime = Runtime(data, session, t3_port)
         self.client = Client(self.runtime, session)
         self.environments = Environments(session, Store(data / "environments.json"))
         self.proxy = Proxy(self.runtime, session, Store(data / "web.json"), self.environments)
         self.ha = ha or HomeAssistant(session)
-        self.tasks = Tasks(self.client, self.settings, News(self.ha, self.settings), Store(data / "tasks.json"))
+        news = News(self.ha, self.settings)
+        self.tasks = Tasks(self.client, self.settings, news, Store(data / "tasks.json"))
+        self._machine: MachineClient | None = None
+        self.asker = Asker(self.tasks, news, self.settings, Store(data / "questions.json"), self.machine)
         self.state = "starting"
         """starting, updating, running or problem."""
         self.problem = ""
@@ -61,11 +66,13 @@ class App:
 
     def start(self) -> None:
         self._keeper = asyncio.create_task(self._keep())
+        self.asker.start()
 
     async def close(self) -> None:
         if self._keeper:
             self._keeper.cancel()
             await asyncio.gather(self._keeper, return_exceptions=True)
+        await self.asker.close()
         try:
             await self.tasks.close()
         finally:
@@ -177,9 +184,20 @@ class App:
             self._use(machine)
             await self.look_at_link()
 
+    def machine(self) -> MachineClient | None:
+        """The user's own machine, when the app is signed in there."""
+        machine = self.settings.machine
+        if machine not in self.environments.known:
+            self._machine = None
+        elif self._machine is None or self._machine.machine != machine:
+            self._machine = MachineClient(self.environments, machine, self._session)
+        return self._machine
+
     def _use(self, machine: str) -> None:
         if self.settings.machine != machine:
             self.tasks.forget_machine()
+            self.asker.forget()
+            self.settings.ask_projects = []
             self.settings.machine = machine
             self.settings.project = self.settings.provider = self.settings.model = self.settings.effort = ""
             self.save()
@@ -231,6 +249,7 @@ class App:
         async with self._busy:
             if self.settings.machine:
                 self.tasks.forget_machine()
+                self.asker.forget()
                 await self._unlink(self.settings.machine)
                 self.environments.remove(self.settings.machine)
             self.links = [link for link in self.links if link["environmentId"] != self.settings.machine]

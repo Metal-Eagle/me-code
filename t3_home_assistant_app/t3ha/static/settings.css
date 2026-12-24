@@ -47,9 +47,9 @@ input[role="switch"]:checked { background: var(--primary); }
 input[role="switch"]:checked::before { background: var(--primary-foreground); transform: translateX(12px); }
 fieldset { align-items: flex-start; }
 legend { float: left; padding: 0; }
-#notify { display: grid; gap: 8px; width: 224px; }
-#notify label { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; }
-#notify input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+.checks { display: grid; gap: 8px; width: 224px; }
+.checks label { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; }
+.checks input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
 #tasks li span:last-child, .note, footer { color: var(--muted-foreground); }
 .note { margin: 0 16px 16px; }
 .problem, .note.problem { color: var(--destructive); }
@@ -64,9 +64,13 @@ footer { padding: 0 16px; font-size: 12px; }
   label.row:has([role="switch"]), .row > button { align-items: flex-start; align-self: flex-start; }
   input:not([type="checkbox"]), select, button { height: 32px; font-size: 16px; }
   button { font-size: 14px; }
-  input:not([type="checkbox"]), .select, #notify { width: 100%; }
+  input:not([type="checkbox"]), .select, .checks { width: 100%; }
   input[type="number"] { width: 112px; }
   .actions input { flex: 1; min-width: 0; }
   .select::after { top: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+details.row { display: block; }
+summary { cursor: pointer; }
+#instruction { user-select: all; }
+summary .name { display: inline; }

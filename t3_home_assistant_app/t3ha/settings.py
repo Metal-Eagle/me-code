@@ -13,6 +13,7 @@ from .runtime import CHANNELS, VERSION
 
 ACCESS = ("approval-required", "auto-accept-edits", "auto", "full-access")
 ENTITY = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
+SATELLITE = re.compile(r"assist_satellite\.[a-z0-9_]+|[0-9a-f]{32}")
 CLOCK = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 
 
@@ -36,6 +37,13 @@ class Settings:
     notify: list[str] = field(default_factory=list)
     presence: str = ""
     """Speak only while this is on or home."""
+    ask_aloud: bool = False
+    """Ask the questions of the user's own threads too, in ``ask_projects``."""
+    ask_projects: list[str] = field(default_factory=list)
+    ask_satellite: str = ""
+    """An Assist satellite, or the device id of a Voice Incubator satellite."""
+    ask_again: int = 15
+    """Minutes until it asks again, after no or no answer."""
     quiet_from: str = "22:00"
     quiet_to: str = "07:00"
 
@@ -55,6 +63,12 @@ class Settings:
             raise ValueError("Choose stable, nightly or an exact version.")
         if not 3 <= merged["reply_seconds"] <= 50:
             raise ValueError("Waiting must be between 3 and 50 seconds.")
+        if not 1 <= merged["ask_again"] <= 24 * 60:
+            raise ValueError("Asking again must be after 1 to 1440 minutes.")
+        if not all(isinstance(p, str) and 0 < len(p) <= 300 for p in merged["ask_projects"]):
+            raise ValueError("ask_projects has something that is not a project.")
+        if merged["ask_satellite"] and not SATELLITE.fullmatch(merged["ask_satellite"]):
+            raise ValueError("ask_satellite is not a satellite.")
         for name in ("speaker", "tts", "presence"):
             if merged[name] and not ENTITY.fullmatch(merged[name]):
                 raise ValueError(f"{name} is not an entity.")

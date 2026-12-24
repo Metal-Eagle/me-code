@@ -6,6 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "t3_home_assistant_app"))
 
+from t3ha.asker import Asker  # noqa: E402
 from t3ha.client import ToolProblem  # noqa: E402
 from t3ha.settings import Settings, Store  # noqa: E402
 from t3ha.tasks import Tasks  # noqa: E402
@@ -50,6 +51,17 @@ class FakeT3:
         if tool == "t3_thread_launch":
             thread = f"t{len(self.threads) + 1}"
             return {"threadId": thread, "runId": self.begin(thread, a["message"])}
+        if tool == "t3_thread_list":
+            found = [
+                {
+                    "threadId": name,
+                    "title": f"Thread {name}",
+                    "projectId": one.get("project", "p0"),
+                    "waitingForInput": one["steps"][0][0] in ("question", "approval"),
+                }
+                for name, one in self.threads.items()
+            ]
+            return {"threads": found}
         thread = self.threads[a["threadId"]]
         step, value = thread["steps"][0]
         if tool == "t3_thread_send":
@@ -60,7 +72,7 @@ class FakeT3:
             await asyncio.sleep(0.01)
             return {"status": "running", "timedOut": True}
         if tool == "t3_thread_read":
-            read = {"pendingQuestionRequestIds": ["q1"] if step == "question" else []}
+            read = {"pendingQuestionRequestIds": [f"q-{a['threadId']}"] if step == "question" else []}
             read["pendingRequestCount"] = int(step in ("question", "approval"))
             text = value if step in ("completed", "running") else ""
             message = {"type": "assistant_message", "runId": thread["run"], "status": "completed"}
@@ -68,6 +80,8 @@ class FakeT3:
             return {"thread": read, "items": items}
         if tool == "t3_pending_request":
             if a["action"] == "respond":
+                if step != "question":
+                    raise ToolProblem("already answered")
                 thread["steps"].pop(0)
                 return {}
             return {"questions": value}
@@ -76,15 +90,32 @@ class FakeT3:
 
 class FakeNews:
     def __init__(self):
-        self.told, self.asked, self.reply = [], [], None
+        self.told, self.sent, self.said, self.asked = [], [], [], []
+        self.replies = []
+        self.loud = True
 
     async def tell(self, title, text, satellite=None):
         self.told.append((title, text, satellite))
 
-    async def ask(self, title, text, satellite, device):
-        self.asked.append(text)
-        reply, self.reply = self.reply, None
-        return reply
+    async def send(self, title, text):
+        self.sent.append((title, text))
+
+    async def may_speak(self):
+        return self.loud
+
+    async def place(self, *wanted):
+        return next(filter(None, wanted), None)
+
+    async def ask(self, place, text):
+        self.asked.append((place, text))
+        reply = self.replies.pop(0) if self.replies else None
+        return reply() if callable(reply) else reply
+
+    async def say(self, place, text):
+        self.said.append(text)
+
+    async def language(self):
+        return "en"
 
 
 @pytest.fixture
@@ -102,6 +133,14 @@ async def tasks(t3, news, tmp_path):
     settings = Settings(machine="m1")
     settings.reply_seconds = 0.2
     made = Tasks(t3, settings, news, Store(tmp_path / "tasks.json"))
+    yield made
+    await made.close()
+
+
+@pytest.fixture
+async def asker(tasks, t3, news, tmp_path):
+    made = Asker(tasks, news, tasks.settings, Store(tmp_path / "questions.json"), lambda: t3, every=0.05)
+    made.start()
     yield made
     await made.close()
 

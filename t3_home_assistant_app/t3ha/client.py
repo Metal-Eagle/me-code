@@ -1,6 +1,6 @@
-"""Talks to the T3 Code server in this app, over MCP.
+"""Talks to a T3 Code server over MCP: the one in this app, or the user's own machine.
 
-The server only trusts signed-in clients. This app owns the server, so it makes
+The server in this app only trusts signed-in clients. This app owns the server, so it makes
 its own one-time code and signs in with that: nobody has to do it by hand.
 """
 
@@ -17,6 +17,7 @@ from typing import Any
 
 import aiohttp
 
+from .environments import EnvironmentProblem, Environments
 from .runtime import Runtime, RuntimeProblem
 
 _LOGGER = logging.getLogger(__name__)
@@ -35,6 +36,8 @@ class ToolProblem(Exception):
 
 
 class Client:
+    """The T3 Code server in this app."""
+
     def __init__(self, runtime: Runtime, session: aiohttp.ClientSession, access: str = "auto") -> None:
         self.runtime = runtime
         self.access = access
@@ -44,6 +47,17 @@ class Client:
         self._ready = False
         self._id = 0
         self._lock = asyncio.Lock()
+
+    @property
+    def url(self) -> str:
+        return self.runtime.url
+
+    async def _code(self) -> str:
+        """A one-time code to sign in with."""
+        code = re.search(r"token=([\w-]+)", await self.runtime.command("pair"))
+        if code is None:
+            raise RuntimeProblem("T3 Code gave no sign-in code.")
+        return code[1]
 
     def forget(self) -> None:
         """Sign in again at the next request (the server or the access changed)."""
@@ -104,7 +118,7 @@ class Client:
             self._ready = True
 
     async def _sign_in(self) -> str:
-        base = self.runtime.url
+        base = self.url
         registered = await self._post(
             f"{base}/oauth/mcp/register",
             json={"client_name": NAME, "redirect_uris": [REDIRECT], "token_endpoint_auth_method": "none"},
@@ -120,15 +134,12 @@ class Client:
             "state": secrets.token_urlsafe(8),
             "resource": f"{base}/mcp",
         }
-        printed = await self.runtime.command("pair")
-        code = re.search(r"token=([\w-]+)", printed)
-        if code is None:
-            raise RuntimeProblem("T3 Code gave no sign-in code.")
+        code = await self._code()
         approved = await self._post(
             f"{base}/oauth/mcp/decision",
             json={
                 "authorization": request,
-                "decision": {"_tag": "pairing-code", "access": self.access, "code": code[1]},
+                "decision": {"_tag": "pairing-code", "access": self.access, "code": code},
             },
         )
         back = re.search(r"[?&]code=([^&]+)", approved.get("redirectTo", ""))
@@ -145,7 +156,7 @@ class Client:
                 "resource": f"{base}/mcp",
             },
         )
-        _LOGGER.info("Signed in to the T3 Code server in this app")
+        _LOGGER.info("Signed in to T3 Code's tools")
         return token["access_token"]
 
     async def _post(self, url: str, **body: Any) -> dict[str, Any]:
@@ -172,7 +183,7 @@ class Client:
             headers["Mcp-Session-Id"] = self._mcp_session
         try:
             async with self._session.post(
-                f"{self.runtime.url}/mcp",
+                f"{self.url}/mcp",
                 json=message,
                 headers=headers,
                 timeout=aiohttp.ClientTimeout(total=timeout),
@@ -190,6 +201,43 @@ class Client:
             self._mcp_session = None
             raise ToolProblem(f"T3 Code does not answer: {err or 'too slow'}") from err
         return read_answer(text, message["id"])
+
+
+class MachineClient(Client):
+    """The user's own machine, with the sign-in that also shows its threads. See environments.py.
+
+    T3 Code lets a link answer only the threads that link started. The app uses this
+    one just to find questions and to answer them.
+    """
+
+    def __init__(self, environments: Environments, machine: str, session: aiohttp.ClientSession) -> None:
+        self.environments = environments
+        self.machine = machine
+        self.access = "full-access"
+        self._session = session
+        self._token = environments.known[machine].get("tools")
+        self._mcp_session = None
+        self._ready = False
+        self._id = 0
+        self._lock = asyncio.Lock()
+
+    @property
+    def url(self) -> str:
+        if self.machine not in self.environments.known:
+            raise ToolProblem("The app is not signed in to your machine.")
+        return self.environments.known[self.machine]["url"]
+
+    async def _code(self) -> str:
+        try:
+            return await self.environments.code(self.machine)
+        except (EnvironmentProblem, KeyError) as err:
+            raise ToolProblem(f"Could not sign in to your machine: {err}") from err
+
+    async def _sign_in(self) -> str:
+        """Keep it, or that machine gets another client in its list at every start."""
+        token = await super()._sign_in()
+        self.environments.keep_tools(self.machine, token)
+        return token
 
 
 class _SignInAgain(Exception):

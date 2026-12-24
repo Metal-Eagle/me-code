@@ -70,6 +70,7 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
                 "newest": app.newest,
                 "ahead": app.ahead,
                 "page": f"{MOUNT[1:]}/",
+                "questions": app.asker.problem,
                 "links": [{"id": short(one["environmentId"]), "name": one.get("label", "")} for one in app.links],
                 "machine": short(app.settings.machine),
                 "shown": sorted(short(one) for one in app.environments.known),
@@ -99,7 +100,11 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
             services = await app.ha.services()
         except (aiohttp.ClientError, TimeoutError):
             return web.json_response(found)
-        groups = {"media_player": [], "tts": [], "presence": []}
+        try:
+            incubator = await app.ha.incubator_devices()
+        except (aiohttp.ClientError, TimeoutError, KeyError, TypeError, ValueError):
+            incubator = []
+        groups = {"media_player": [], "tts": [], "presence": [], "assist_satellite": incubator}
         for one in states:
             entity = one["entity_id"]
             domain = entity.split(".")[0]

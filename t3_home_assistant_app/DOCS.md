@@ -58,6 +58,30 @@ T3 Code's own **Add environment** also works, but only for the browser you do it
 
 The app understands these fixed sentences in English and Dutch. Other requests can be in any language your agent speaks.
 
+## Questions by voice
+
+When an agent has a question, the app asks it aloud and sends your answer to T3 Code. It always does this for tasks you
+gave by voice. For your own threads, turn on **Ask questions from my threads** under **Settings > Home Assistant**, and
+choose a satellite and the projects. Your machine must be connected with **Show projects and threads** on.
+
+It first asks if now is a good time:
+
+| Say | What happens |
+| --- | --- |
+| "Yes" | You hear the question and its options |
+| "No", something unclear, or nothing | It asks again in 15 minutes, or the time you chose |
+| "Ask me in an hour" | It asks again then |
+| "I'll do it on screen" | It does not ask this question again |
+
+Answer with an option, "the second one", or your own words, which are said back to you first. If you answer in T3 Code,
+the app stops asking. You get one notification for each question. In quiet time nothing is asked aloud.
+
+- **Anyone the satellite can hear can answer**, also for threads with more access than voice tasks have. So choose only
+  projects where you accept that. Approvals are never given by voice.
+- T3 Code lets a link answer only the threads it started. For your own threads the app uses the sign-in that also shows
+  them, with full access. It only uses it to find questions and to answer them.
+- Agents ask better questions with the **Instruction for your agents** from that page in their CLAUDE.md or AGENTS.md.
+
 ## News about tasks
 
 A result is spoken on the satellite you asked, unless it is quiet time or nobody is home (if you set that).

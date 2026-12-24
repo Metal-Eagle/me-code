@@ -28,6 +28,7 @@ class News:
         self.ha = ha
         self.settings = settings
         self._now = now
+        self._language: str | None = None
 
     async def may_speak(self) -> bool:
         if quiet(self._now().time(), self.settings.quiet_from, self.settings.quiet_to):
@@ -38,52 +39,44 @@ class News:
 
     async def tell(self, title: str, text: str, satellite: str | None = None) -> None:
         """Say it, and send it. Every way is tried; one that fails doesn't stop the others."""
-        await asyncio.gather(self._speak(text, satellite), self._send(title, text))
+        await asyncio.gather(self._speak(text, satellite), self.send(title, text))
 
-    async def ask(self, title: str, text: str, satellite: str | None, device: str | None) -> str | None:
-        """Ask aloud and return what was said, or None when nobody answered here.
-
-        On an Assist satellite the answer comes back as a normal request.
-        """
-        if await self.may_speak():
-            if satellite and satellite.startswith("assist_satellite."):
-                sent = asyncio.create_task(self._send(title, text))
-                if await self._try(
-                    "assist_satellite.start_conversation", {"entity_id": satellite, "start_message": text}
-                ):
-                    await sent
-                    return None
-                await sent
-            elif device and await self._has("voice_incubator", "ask_question"):
-                sent = asyncio.create_task(self._send(title, text))
-                said = await self._ask_incubator(device, text)
-                await sent
-                if said:
-                    return said
-                return None
-            else:
-                await self._speak(text, None)
-        await self._send(title, text)
+    async def place(self, *wanted: str | None) -> str | None:
+        """The first that can ask and listen: an Assist satellite, or a Voice Incubator device."""
+        for one in wanted:
+            if one and one.startswith("assist_satellite."):
+                return one
+            if one and "ask_question" in (await self.ha.services()).get("voice_incubator", []):
+                return one
         return None
 
-    async def _ask_incubator(self, device: str, text: str) -> str | None:
+    async def ask(self, place: str, text: str) -> str | None:
+        """Ask it there and return what was said, or None when nobody answered."""
+        if place.startswith("assist_satellite."):
+            action, data = "assist_satellite.ask_question", {"entity_id": place, "question": text}
+        else:
+            anything = [{"id": "said", "sentences": ["{answer}"]}]
+            action = "voice_incubator.ask_question"
+            data = {"device_id": place, "question": text, "answers": anything, "timeout": 90}
         try:
-            answer = await self.ha.act(
-                "voice_incubator.ask_question",
-                {"device_id": device, "question": text, "answers": [{"id": "said", "sentences": ["{answer}"]}]},
-                answer=True,
-                timeout=150,
-            )
+            answer = await self.ha.act(action, data, answer=True, timeout=150)
         except PROBLEMS as err:
-            _LOGGER.info("Could not ask it on the satellite: %s", err)
+            # Home Assistant also gives an error when nothing was said.
+            _LOGGER.info("No answer at the satellite: %s", err)
             return None
         return (answer or {}).get("sentence") or None
 
-    async def _has(self, domain: str, action: str) -> bool:
-        try:
-            return action in (await self.ha.services()).get(domain, [])
-        except PROBLEMS:
-            return False
+    async def say(self, place: str, text: str) -> None:
+        await self._speak(text, place)
+
+    async def language(self) -> str | None:
+        """Home Assistant's own, for a question that was not started by voice."""
+        if self._language is None:
+            try:
+                self._language = await self.ha.language()
+            except PROBLEMS:
+                return None
+        return self._language
 
     async def _speak(self, text: str, satellite: str | None) -> bool:
         if not await self.may_speak():
@@ -98,7 +91,7 @@ class News:
             )
         return False
 
-    async def _send(self, title: str, text: str) -> None:
+    async def send(self, title: str, text: str) -> None:
         sent = False
         for target in self.settings.notify:
             sent |= await self._try(target, {"title": title, "message": text})

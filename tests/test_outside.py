@@ -59,7 +59,16 @@ async def test_page(app, aiohttp_client):
     assert "secret-machine-id" not in await (await client.get("/api/state")).text()
     assert (await client.post("/api/settings", json={"channel": "nightly"})).status == 200
     assert load_settings(app.store).channel == "nightly"
-    for bad in ({"machine": "x"}, {"reply_seconds": 500}, {"notify": ["a b"]}, {"channel": "../x"}, {"new": 1}, []):
+    for bad in (
+        {"machine": "x"},
+        {"reply_seconds": 500},
+        {"notify": ["a b"]},
+        {"channel": "../x"},
+        {"ask_again": 0},
+        {"ask_satellite": "x"},
+        {"new": 1},
+        [],
+    ):
         assert (await client.post("/api/settings", json=bad)).status == 400
     assert (await client.post("/api/settings", data='{"channel":"stable"}')).status == 415
     assert (await client.post("/api/ask", json={"text": "hi"})).status == 400
@@ -113,9 +122,10 @@ async def test_news(settings, now, broken, expected):
 async def test_ask():
     ha = FakeHA()
     news = News(ha, Settings(), lambda: MIDDAY)
-    assert await news.ask("T", "Q?", "assist_satellite.hall", "d") is None
-    assert "assist_satellite.start_conversation" in ha.done
-    assert await news.ask("T", "Q?", None, "d") == "tea"
-    ha.done.clear()
-    assert await News(ha, Settings(), lambda: NIGHT).ask("T", "Q?", None, "d") is None
-    assert ha.done == ["persistent_notification.create"]
+    assert await news.place("assist_satellite.hall", "d") == "assist_satellite.hall"
+    assert await news.place(None, "d", "assist_satellite.hall") == "d"
+    assert await news.place(None, "", None) is None
+    assert await news.ask("assist_satellite.hall", "Q?") == await news.ask("d", "Q?") == "tea"
+    assert ha.done == ["assist_satellite.ask_question", "voice_incubator.ask_question"]
+    silent = News(FakeHA(("assist_satellite.ask_question",)), Settings())
+    assert await silent.ask("assist_satellite.hall", "Q?") is None

@@ -4,7 +4,7 @@ const conversation = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) 
 const STATES = { starting: "T3 Code is starting. The first time it is downloaded, which can take a few minutes.", updating: "T3 Code is being updated.", running: "T3 Code is running.", problem: "T3 Code is not running." };
 const TASKS = { running: "Working", question: "Has a question", approval: "Needs approval in T3 Code", completed: "Done", failed: "Failed", interrupted: "Stopped", cancelled: "Stopped", rolled_back: "Undone", lost: "Lost track" };
 const ACCESS = { "auto": "asks before risky actions", "auto-accept-edits": "edits files, asks before commands", "approval-required": "asks before every change", "full-access": "never asks", "read-only": "can only read" };
-const PLAIN = ["project", "effort", "speaker", "tts", "presence", "quiet_from", "quiet_to"];
+const PLAIN = ["project", "effort", "speaker", "tts", "presence", "ask_satellite", "quiet_from", "quiet_to"];
 let settings = null, choices = { providers: [] }, relinking = false, accessChosen = false, chosenFor = null, lastProblem = "";
 
 async function api(name, data) {
@@ -37,6 +37,19 @@ function efforts(value) {
   fill($("effort"), (found?.efforts || []).map((e) => ({ id: e, name: e })), found?.efforts.includes(value) ? value : "");
 }
 
+const notifyName = (id) => id.replace(/^notify\./, "").replaceAll("_", " ");
+
+/** A list of checkboxes. What was chosen but is gone stays in it, so it can be turned off. */
+function checks(name, items, nameless) {
+  const gone = settings[name].filter((id) => !items.some((item) => item.id === id)).map((id) => ({ id, name: nameless(id) }));
+  $(name).replaceChildren(...[...items, ...gone].map((item) => {
+    const label = document.createElement("label"), box = document.createElement("input");
+    box.type = "checkbox"; box.value = item.id; box.checked = settings[name].includes(item.id);
+    label.append(box, item.name);
+    return label;
+  }));
+}
+
 function showSettings() {
   fill($("project"), choices.projects || [], settings.project);
   fill($("model"), choices.providers.flatMap((p) => p.models.map((m) => ({ id: modelKey(p.id, m.id), name: `${m.name} (${p.name})` }))), modelKey(settings.provider, settings.model));
@@ -44,18 +57,15 @@ function showSettings() {
   fill($("speaker"), choices.entities?.media_player || [], settings.speaker);
   fill($("tts"), choices.entities?.tts || [], settings.tts);
   fill($("presence"), choices.entities?.presence || [], settings.presence);
-  for (const name of ["quiet_from", "quiet_to", "reply_seconds"]) $(name).value = settings[name];
-  $("auto_update").checked = settings.auto_update;
+  for (const name of ["quiet_from", "quiet_to", "reply_seconds", "ask_again"]) $(name).value = settings[name];
+  fill($("ask_satellite"), choices.entities?.assist_satellite || [], settings.ask_satellite);
+  for (const name of ["auto_update", "ask_aloud"]) $(name).checked = settings[name];
   const known = ["stable", "nightly"].includes(settings.channel);
   $("channel").value = known ? settings.channel : "exact";
   $("exact").value = known ? "" : settings.channel;
   $("exact-label").hidden = known;
-  $("notify").replaceChildren(...[...new Set([...(choices.notify || []), ...settings.notify])].map((name) => {
-    const label = document.createElement("label"), box = document.createElement("input");
-    box.type = "checkbox"; box.value = name; box.checked = settings.notify.includes(name);
-    label.append(box, name.replace(/^notify\./, "").replaceAll("_", " "));
-    return label;
-  }));
+  checks("notify", (choices.notify || []).map((id) => ({ id, name: notifyName(id) })), notifyName);
+  checks("ask_projects", choices.projects || [], () => "A project that is not found now");
 }
 
 async function refresh() {
@@ -71,6 +81,9 @@ async function refresh() {
   $("relink").hidden = form && !relinking;
   if (now.linked && now.link && !accessChosen) { accessChosen = true; $("access").value = now.link.access; }
   $("tasks-section").hidden = !now.linked;
+  $("questions-section").hidden = !now.linked;
+  $("questions-problem").textContent = !now.questions ? "" : shown ? `Can't see your threads now: ${now.questions}` : "To see your threads, connect your machine again with “Show projects and threads” on.";
+  $("questions-problem").hidden = !now.questions;
   $("recent").hidden = !now.tasks.length;
   if (now.linked) {
     $("machine").textContent = now.link?.label || "Linked machine";
@@ -129,9 +142,9 @@ async function save(change) {
   try { await api("settings", change); settings = { ...settings, ...change }; $("saved").textContent = "Saved"; } catch (error) { problem(error.message); }
 }
 for (const name of PLAIN) $(name).addEventListener("change", () => save({ [name]: $(name).value }));
-$("reply_seconds").addEventListener("change", () => save({ reply_seconds: Number($("reply_seconds").value) }));
-$("auto_update").addEventListener("change", () => save({ auto_update: $("auto_update").checked }));
-$("notify").addEventListener("change", () => save({ notify: [...$("notify").querySelectorAll("input:checked")].map((box) => box.value) }));
+for (const name of ["reply_seconds", "ask_again"]) $(name).addEventListener("change", () => save({ [name]: Number($(name).value) }));
+for (const name of ["auto_update", "ask_aloud"]) $(name).addEventListener("change", () => save({ [name]: $(name).checked }));
+for (const name of ["notify", "ask_projects"]) $(name).addEventListener("change", () => save({ [name]: [...$(name).querySelectorAll("input:checked")].map((box) => box.value) }));
 $("model").addEventListener("change", () => {
   efforts("");
   const [provider, model] = $("model").value ? JSON.parse($("model").value) : ["", ""];

@@ -7,6 +7,7 @@ import logging
 import re
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
@@ -77,6 +78,8 @@ class Tasks:
         self._events: dict[str, asyncio.Event] = {}
         self._listening: set[str] = set()
         """Threads someone is waiting for at a satellite right now."""
+        self.on_question: Callable[[], None] = lambda: None
+        """Called when a task has a question and nobody is waiting for it."""
         self._background: set[asyncio.Task[Any]] = set()
         self._projects: tuple[float, str, dict[str, str]] = (0.0, "", {})
         known = {f.name for f in fields(Task)}
@@ -104,6 +107,10 @@ class Tasks:
     @property
     def busy(self) -> list[Task]:
         return [task for task in self.tasks if task.open]
+
+    def listening(self, task: Task) -> bool:
+        """Someone is waiting for this task at a satellite right now."""
+        return task.thread in self._listening
 
     def forget_machine(self) -> None:
         """The link is gone: nothing on it can be followed any more."""
@@ -155,7 +162,7 @@ class Tasks:
         asked = task if task and task.status == "question" else self._just_asked(conversation, device, satellite)
         if asked is not None:
             asked.conversation = conversation or asked.conversation
-            return await self._answer(asked, text, language)
+            return await self.answer(asked, text, language)
         if again := speech.AGAIN.match(text):
             task = max(self.tasks, key=lambda one: one.changed, default=None)
             if task is None:
@@ -237,17 +244,16 @@ class Tasks:
 
     # ------------------------------------------------------------- question
 
-    async def _answer(self, task: Task, text: str, language: str | None) -> Reply:
+    async def answer(self, task: Task, text: str, language: str | None) -> Reply:
         """Take an answer. T3 Code wants all questions of a request answered at once."""
         began = asyncio.get_running_loop().time()
         assert task.question is not None
-        questions, given = task.question["questions"], task.question.setdefault("given", {})
-        current = questions[len(given)]
-        given[current["id"]] = speech.answer_for(current, text)
-        if len(given) < len(questions):
+        following = take(task.question, text, language)
+        if following is not None:
             task.asked_at = time.time()
             self._save()
-            return Reply(question_text(questions[len(given)], language), listen=True)
+            return Reply(following, listen=True)
+        given = task.question["given"]
         try:
             await self.client.call(
                 "t3_pending_request",
@@ -344,7 +350,7 @@ class Tasks:
                     if waited["status"] == "completed":
                         task.answer = await self._last_message(task)
                     self._end(task, waited["status"])
-                    self._report(task)
+                    self.report(task)
                     return
                 if not waited.get("timedOut"):
                     await asyncio.sleep(1)
@@ -354,7 +360,7 @@ class Tasks:
                 _LOGGER.info("Can't follow %r right now: %s", task.title, err)
                 if time.time() - last_seen > GIVE_UP:
                     self._end(task, "lost")
-                    self._report(task)
+                    self.report(task)
                     return
                 await asyncio.sleep(2 if fresh else 30)
 
@@ -369,42 +375,20 @@ class Tasks:
             )
             if request.get("questions"):
                 task.question = {"requestId": questions[0], "questions": request["questions"]}
+                task.asked_at = 0.0
                 self._change(task, "question")
                 if task.thread not in self._listening:
-                    self._spawn(self._ask(task))
+                    self.on_question()
         elif thread.get("pendingRequestCount"):
             if task.status != "approval":
                 self._change(task, "approval")
                 if task.thread not in self._listening and not task.told_approval:
                     task.told_approval = True
-                    self._tell(task, "title_approval", speech.say(task.language, "needs_approval", title=task.title))
+                    self.tell(task, "title_approval", speech.say(task.language, "needs_approval", title=task.title))
         elif task.status != "running":
             # Answered or approved in T3 Code itself.
             task.question, task.told_approval = None, False
             self._change(task, "running")
-
-    async def _ask(self, task: Task) -> None:
-        """Ask it where the task was given, when nobody is waiting there any more."""
-        request = task.question
-        while request is not None and task.question is request:
-            first = request["questions"][len(request.get("given", {}))]
-            text = speech.say(task.language, "question", title=task.title, question=question_text(first, task.language))
-            task.asked_at = time.time()
-            title = f"{speech.say(task.language, 'title_question')}: {task.title}"
-            said = await self.news.ask(title, text, task.satellite, task.device)
-            if not said or task.question is not request:
-                return
-            try:
-                reply = await self._answer(task, said, task.language)
-            except PROBLEMS as err:
-                _LOGGER.warning("The answer did not arrive: %s", err)
-                return
-            if not reply.listen:
-                if not task.open:
-                    self._report(task)
-                elif task.status == "approval":
-                    self._tell(task, "title_approval", reply.text)
-                return
 
     async def _messages(self, task: Task) -> list[dict[str, Any]]:
         read = await self.client.call(
@@ -428,7 +412,7 @@ class Tasks:
         task.question = None
         self._change(task, status)
 
-    def _report(self, task: Task) -> None:
+    def report(self, task: Task) -> None:
         if task.thread in self._listening:
             return
         if task.status == "completed" and task.opening and task.answer == task.opening:
@@ -438,9 +422,9 @@ class Tasks:
         text, title = result_text(task, task.language)
         if task.status == "completed":
             text = f"{speech.say(task.language, 'done', title=task.title)} {text}" if task.answer else text
-        self._tell(task, title, text)
+        self.tell(task, title, text)
 
-    def _tell(self, task: Task, title: str, text: str) -> None:
+    def tell(self, task: Task, title: str, text: str) -> None:
         heading = f"{speech.say(task.language, title)}: {task.title}"
         self._spawn(self.news.tell(heading, text, task.satellite))
 
@@ -527,9 +511,34 @@ class Tasks:
         return selection
 
 
+def take(request: dict[str, Any], text: str, language: str | None) -> str | None:
+    """Put what was said in ``request["given"]``. Returns what to ask next, or None when all is answered.
+
+    Words that are none of the options are said back once, as they may have been misheard.
+    """
+    questions, given = request["questions"], request.setdefault("given", {})
+    current = questions[len(given)]
+    heard = request.pop("heard", None)
+    answer = speech.option_for(current, text)
+    if heard is not None:
+        verdict = speech.agreed(text)
+        rest = re.sub(r"^\W*(no|nee)\b[\s,.]*", "", text, flags=re.I)
+        if verdict is True:
+            answer = speech.own_words(current, heard)
+        elif verdict is False:
+            answer = speech.option_for(current, rest) if rest else None
+            if answer is None:
+                return question_text(current, language)
+    elif answer is None and current.get("options"):
+        request["heard"] = text
+        return speech.say(language, "heard", answer=text.strip(" .!?"))
+    given[current["id"]] = speech.own_words(current, text) if answer is None else answer
+    return question_text(questions[len(given)], language) if len(given) < len(questions) else None
+
+
 def question_text(question: dict[str, Any], language: str | None) -> str:
     text = speech.spoken(question.get("question") or question.get("header") or "", language)
-    labels = [str(option["label"]) for option in question.get("options") or [] if option.get("label")]
+    labels = [speech.short_label(option["label"]) for option in question.get("options") or [] if option.get("label")]
     if labels:
         options = speech.listing(labels, speech.say(language, "or"))
         text = f"{text} {speech.say(language, 'options', options=options)}"
