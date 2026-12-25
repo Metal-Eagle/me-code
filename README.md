@@ -1,33 +1,68 @@
-# T3 Home Assistant App
+# T3 Home Assistant App (Unofficial)
 
-> **Unofficial.** This project is not made by, affiliated with or endorsed by T3 Tools, Inc.
-> "T3" and "T3 Code" are names of T3 Tools, Inc., used here only to say what the app works with.
+[![CI](https://github.com/Metal-Eagle/t3-home-assistant-app/actions/workflows/ci.yaml/badge.svg)](https://github.com/Metal-Eagle/t3-home-assistant-app/actions/workflows/ci.yaml)
 
-A Home Assistant app (add-on) with [T3 Code](https://github.com/pingdotgg/t3code)'s own web interface in the sidebar, that
-also gives what you say to your own T3 Code machine.
-Short questions are answered at once. Long tasks go on in the background, and you hear how they went.
+> **Unofficial.** This project is not made by, affiliated with, endorsed by or maintained by T3 Tools, Inc.
+> "T3", "T3 Code" and the T3 logo belong to T3 Tools, Inc.
+
+[T3 Code](https://github.com/pingdotgg/t3code) in Home Assistant: its own web interface in the sidebar, and tasks for
+your agents by voice. It is a Home Assistant app (add-on), and works with the T3 Code on your own machine.
+
+![The app's settings inside T3 Code's settings: connect a machine, and choose what voice may do](art/settings.png)
+
+## What it does
+
+- **T3 Code in the sidebar.** Connect your machine once, and see its projects and threads in every browser and phone.
+- **Tasks by voice.** Say it to a voice satellite. A short question is answered at once. A long task goes on in the
+  background, and you hear how it went.
+- **Questions from your agents**, asked aloud or sent to your phone with the answers as buttons.
+- **"What did I miss?"** tells what is done, what failed and what waits for you.
+- **For dashboards and automations:** entities, events and an action to start a task.
+- **Agents can control your home**, only what you expose to voice assistants. Off until you turn it on.
+
+The fixed voice sentences are in English and Dutch. Tasks can be in any language your agent speaks.
+
+## What you need
+
+- Home Assistant 2025.10 or newer, with apps (Home Assistant OS), on a 64-bit Intel/AMD or ARM processor.
+- About 400 MB of free memory and 2 GB of disk there.
+- Another machine on your network with T3 Code 0.1.17 or newer and a signed-in agent. The app itself has no agent and no
+  AI sign-in.
+
+> **Warning:** tasks run on your T3 Code machine with the rights T3 Code has there, and anyone a satellite can hear can
+> give one. Read [the documentation](t3_home_assistant_app/DOCS.md#read-this-first) before you link it.
+
+## Install
+
+[![Add this repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMetal-Eagle%2Ft3-home-assistant-app)
+
+1. Press the button. Or open **Settings > Apps > Install app**, then **Repositories** in the menu, and add
+   `https://github.com/Metal-Eagle/t3-home-assistant-app`.
+2. Install **T3 Home Assistant App (Unofficial)**, start it and open **T3 Code** in the sidebar.
+3. When T3 Code asks to set up agents, choose **Start without an agent**: yours are on your own machine.
+4. Run `t3 pair` on that machine, and paste the link it shows under **Settings > Home Assistant**.
+
+The [documentation](t3_home_assistant_app/DOCS.md#set-up) has the rest, such as voice.
+
+## How it works
 
 ```
 voice satellite -> Home Assistant -> this app, with T3 Code inside == link ==> your machine, with T3 Code and your agents
 ```
 
-There is no agent and no AI sign-in in the app. You link it once to the machine that has them.
+The app updates T3 Code by itself, but only to versions that were tested in this app.
 
-> **Warning:** tasks run on your T3 Code machine with the rights T3 Code has there, and anyone a satellite can hear can
-> give one. Read [the documentation](t3_home_assistant_app/DOCS.md) before you link it.
+## Help
 
-## Install
-
-1. In Home Assistant, open **Settings > Apps > App store**, then **Repositories** in the menu.
-2. Add `https://github.com/Metal-Eagle/t3-home-assistant-app`.
-3. Install **T3 Home Assistant App**, start it and open its page.
-
-The [documentation](t3_home_assistant_app/DOCS.md) has the rest.
+Look at [Problems](t3_home_assistant_app/DOCS.md#problems) first, then
+[open an issue](https://github.com/Metal-Eagle/t3-home-assistant-app/issues/new/choose). Found something that is not
+safe? See [SECURITY.md](SECURITY.md). What changed is in the [changelog](t3_home_assistant_app/CHANGELOG.md).
 
 ## Privacy
 
 The app has no telemetry and turns T3 Code's off. It downloads T3 Code from its official GitHub release, and looks up
-versions in the npm registry and in the list of tested versions in this repository. Your settings and the link stay in the app's own storage.
+versions in the npm registry and in the list of tested versions in this repository. Your settings and the link stay in
+the app's own storage. What you say goes to the AI provider you use in T3 Code.
 
 ## Develop
 

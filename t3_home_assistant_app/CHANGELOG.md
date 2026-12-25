@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+- The app and the integration now have **(Unofficial)** in their name. With **T3 Code as a device** on, restart Home
+  Assistant once to see it. The device and its entities keep their names.
+
 ## 0.10.0
 
 - The app only takes a new T3 Code after its page was tested in this app, so an update that breaks the page is held back.

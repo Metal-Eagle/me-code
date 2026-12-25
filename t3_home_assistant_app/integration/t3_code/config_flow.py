@@ -34,6 +34,6 @@ class T3CodeFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_hassio_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(title="T3 Code", data=self._data)
+            return self.async_create_entry(title="T3 Code (Unofficial)", data=self._data)
         self._set_confirm_only()
         return self.async_show_form(step_id="hassio_confirm", description_placeholders={"addon": self._found.name})

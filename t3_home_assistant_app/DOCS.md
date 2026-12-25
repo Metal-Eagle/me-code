@@ -1,4 +1,4 @@
-# T3 Home Assistant App
+# T3 Home Assistant App (Unofficial)
 
 T3 Code's own web interface in Home Assistant's sidebar, and tasks by voice.
 
@@ -102,7 +102,7 @@ tasks you gave by voice.
 1. Turn on **T3 Code as a device** under **Settings > Home Assistant**. The app copies its integration to
    `custom_components/t3_code`.
 2. Choose **Restart…** there. Home Assistant only finds new integrations when it starts.
-3. Open **Settings > Devices & services** in Home Assistant. T3 Code is there as discovered: choose **Add**.
+3. Open **Settings > Devices & services** in Home Assistant. T3 Code (Unofficial) is there as discovered: choose **Add**.
 
 You get a device with the entities below, a button **Stop the last task**, and the action `t3_code.start_task`. The
 sidebar gets the icon of a T3 house, unless you chose another; you can use `t3:house` on dashboards too. When an update of

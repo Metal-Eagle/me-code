@@ -1,0 +1,38 @@
+name: Something does not work
+description: A problem with this app. Problems of T3 Code outside Home Assistant go to T3 Code itself.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+      description: With voice, also what you said and what you heard.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else see it?
+  - type: input
+    id: app
+    attributes:
+      label: Version of this app
+      description: At the top of Settings > Home Assistant in the app.
+    validations:
+      required: true
+  - type: input
+    id: t3
+    attributes:
+      label: Version of T3 Code in the app, and on your machine
+  - type: input
+    id: ha
+    attributes:
+      label: Version of Home Assistant
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log of the app
+      description: From the app's Log tab. Look it over first, and take out what is private.
+      render: text

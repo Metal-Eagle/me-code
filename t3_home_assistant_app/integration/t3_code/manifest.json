@@ -1,6 +1,6 @@
 {
   "domain": "t3_code",
-  "name": "T3 Code",
+  "name": "T3 Code (Unofficial)",
   "codeowners": [
     "@Metal-Eagle"
   ],
@@ -14,5 +14,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/Metal-Eagle/t3-home-assistant-app/issues",
   "requirements": [],
-  "version": "1.0.1"
+  "version": "1.0.2"
 }

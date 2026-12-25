@@ -66,6 +66,8 @@ sidebar (browser) ─> Home Assistant ─> web.py ─> proxy.py ─────�
   page breaks after an update of T3 Code, start there. [tests_browser](tests_browser/README.md) checks it with a real T3 Code, and the app only takes versions that pass.
 - **Changed anything in `integration/`?** Raise `version` in its `manifest.json`, or Home Assistant goes on with the old one.
   The user then has to restart Home Assistant once.
+- **Names**: the app and the integration have "(Unofficial)" in their title, as T3's trademark policy asks. The device is
+  just "T3 Code", because Home Assistant makes the names of the entities from it.
 - **Stopping has to be quick.** A backup stops the app, and Home Assistant kills it after 30 seconds and does not start it
   again.
 - **Who gets in** is checked in `web.py` (`guard`), `voice.py` (`ALLOWED`), `bridge.py` and `home.py` (a key). Agents reach
