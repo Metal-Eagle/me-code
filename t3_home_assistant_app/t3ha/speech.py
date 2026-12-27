@@ -23,6 +23,12 @@ MARKDOWN = (
 )
 """What a voice can't say -> what comes instead. The order matters."""
 
+OPENING_WORDS = re.compile(
+    r"^(?:(?:okay|ok|hey|so|well|please|oké|hé|dus|(?:can|could|will|would) you(?: please)?"
+    r"|i(?: want|'d like| would like) (?:you )?to|(?:kun|kan|wil|zou) (?:je|jij)(?: alsjeblieft)?)\b[\s,.!]*)+",
+    re.I,
+)
+
 
 def spoken(text: str, language: str | None = None) -> str:
     """An agent's answer without what a voice can't say, and not too long."""
@@ -43,6 +49,15 @@ def title_of(text: str) -> str:
     """The start of a request, short enough for a thread's title."""
     text = re.sub(r"\s+", " ", text).strip().rstrip(".,")
     return text if len(text) <= 60 else text[:60].rsplit(" ", 1)[0] + "..."
+
+
+def title_of_request(text: str) -> str:
+    """The same for something that was said, without how people start a sentence and the "uh" in it."""
+    short = re.sub(r"[\s,]*\b(uh+m?|um+|eh+m?|ehm)\b[\s,.]*", " ", text, flags=re.I).strip()
+    start = OPENING_WORDS.sub("", short)
+    if len(start) <= 3:
+        return title_of(text)
+    return title_of(short if start == short else start[0].upper() + start[1:])
 
 
 def listing(parts: list[str], word: str) -> str:

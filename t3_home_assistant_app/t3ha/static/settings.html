@@ -302,8 +302,11 @@
           <span class="select"><select id="tts"><option value="">None</option></select></span>
         </label>
         <label class="row">
-          <span class="what"><span class="name">Speak only when this is on or home</span></span>
-          <span class="select"><select id="presence"><option value="">Always</option></select></span>
+          <span class="what">
+            <span class="name">Only speak when</span>
+            <span class="hint">One of these is on, true or home. With none chosen, it always speaks.</span>
+          </span>
+          <span class="select"><select id="speak_when" multiple data-none="Always"></select></span>
         </label>
         <div class="row">
           <span class="what">
@@ -327,6 +330,20 @@
     </section>
 
     <section>
+      <h2>Agents in this app</h2>
+      <div class="card">
+        <p class="row hint">
+          <span>
+            For threads that run here, in Home Assistant, and not on your own machine. Voice tasks don't use these. After
+            installing, turn the agent on and sign in, in T3 Code under Settings &gt; Providers. When it is not listed
+            there, choose Add provider. Grok Build needs no install. Every Home Assistant administrator can then use them.
+          </span>
+        </p>
+        <div id="agents"></div>
+      </div>
+    </section>
+
+    <section>
       <h2>T3 Code in this app</h2>
       <div class="card">
         <div class="row">
@@ -334,7 +351,15 @@
             <span class="name">Version</span>
             <span class="hint" id="t3-version"></span>
           </span>
-          <button type="button" id="update">Update now</button>
+          <button type="button" id="update" hidden>Update now</button>
+          <button type="button" id="check">Check for updates</button>
+        </div>
+        <div class="row">
+          <span class="what">
+            <span class="name">Last update</span>
+            <span class="hint" id="updated"></span>
+            <span class="hint" id="checked"></span>
+          </span>
         </div>
         <label class="row">
           <span class="what">

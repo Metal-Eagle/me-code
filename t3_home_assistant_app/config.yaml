@@ -1,5 +1,5 @@
 name: T3 Home Assistant App (Unofficial)
-version: 0.10.1
+version: 0.11.0
 slug: t3_home_assistant_app
 description: T3 Code in Home Assistant, and tasks for your own machine by voice
 url: https://github.com/Metal-Eagle/t3-home-assistant-app
@@ -29,11 +29,25 @@ discovery:
 map:
   - type: homeassistant_config
     read_only: false
-# T3 Code keeps a database, so it must stand still while it is copied.
-backup: cold
+    # Only root can get in there, and T3 Code with its agents is not. See the Dockerfile.
+    path: /private/homeassistant
+# T3 Code keeps a database, so it must stand still while it is copied. See t3ha/backup.py.
+# Not "cold": Proxmox freezes Home Assistant for each copy it makes, by default every 15 minutes when it replicates,
+# and each would restart the app.
+backup: hot
+backup_pre: python -m t3ha.backup pause
+backup_post: python -m t3ha.backup resume
 backup_exclude:
   - "*/runtime"
   - "*/t3-before-update"
+  # The programs of agents, which can be installed again. Their sign-ins are kept.
+  - "*/home/.cache"
+  - "*/home/.npm"
+  - "*/home/.local/bin"
+  - "*/home/.local/lib"
+  - "*/home/.local/share/claude"
+  - "*/home/.codex/packages"
+  - "*/home/.opencode"
 options:
   log_level: info
 schema:

@@ -27,8 +27,8 @@ from .settings import Settings, Store
 _LOGGER = logging.getLogger(__name__)
 DOMAIN = "t3_code"
 SOURCE = Path(__file__).resolve().parent.parent / "integration" / DOMAIN
-CONFIG = Path("/homeassistant")
-"""Home Assistant's configuration, see map in config.yaml."""
+CONFIG = Path("/private/homeassistant")
+"""Home Assistant's configuration, see map in config.yaml. Agents in this app can't get into /private."""
 PORT = 8099
 """Where Home Assistant finds the app: the web server of web.py."""
 NOT_INSTALLED = {"key": "", "announced": "", "installed": False}
@@ -107,8 +107,9 @@ class Bridge:
                     await self._remove()
                 self.problem = ""
             except PROBLEMS as err:
-                self.problem = str(err) or "Home Assistant does not answer."
-                _LOGGER.info("The integration is not ready: %s", self.problem)
+                before_that, self.problem = self.problem, str(err) or "Home Assistant does not answer."
+                if self.problem != before_that:
+                    _LOGGER.info("The integration is not ready: %s", self.problem)
             if self.status != before:
                 self.on_change()
 
@@ -143,6 +144,9 @@ class Bridge:
         if not self._saved["installed"] or not self._saved["key"]:
             self._saved.update(installed=True, key=self._saved["key"] or secrets.token_urlsafe(32))
             self._store.save(self._saved)
+        if self._sockets and self._icon_seen:
+            self.status = "connected"  # All below is done, and Home Assistant did not restart since.
+            return
         running = (await self.ha.commands({"type": "manifest/get", "integration": DOMAIN}))[0]
         if not running or running.get("version") != manifest(self._source)["version"]:
             self.status = "restart"

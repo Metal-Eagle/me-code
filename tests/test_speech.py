@@ -1,5 +1,6 @@
 """What is said."""
 
+import pytest
 from t3ha import sentences, speech
 
 
@@ -14,6 +15,20 @@ def test_markdown_is_not_read_aloud():
         "## Result\n\n- **One** in `a.py`\n- [two](https://example.com/x)\n\n```py\ncode()\n```\nsnake_case_name stays"
     )
     assert speech.spoken(text) == "Result. One in a.py. two. snake_case_name stays."
+
+
+@pytest.mark.parametrize(
+    ("said", "title"),
+    [
+        ("Okay. Can you make, uh, a button for the lights?", "Make a button for the lights?"),
+        ("Kun je de klok maken", "De klok maken"),
+        ("fix the clock", "fix the clock"),
+        ("Can you", "Can you"),
+        ("Willow needs water", "Willow needs water"),
+    ],
+)
+def test_a_title_has_only_what_was_asked(said, title):
+    assert speech.title_of_request(said) == title
 
 
 def test_a_long_answer_is_cut_at_a_sentence():

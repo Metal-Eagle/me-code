@@ -4,6 +4,7 @@
 - ``/t3-<stamp>/``: T3 Code's own page, see proxy.py.
 - ``/integration``: Home Assistant's end of bridge.py.
 - ``/health``: for Docker.
+- ``/backup/pause`` and ``/backup/resume``: from backup.py, inside this app only.
 
 Who may connect is checked in ``guard``, before anything else.
 """
@@ -73,14 +74,17 @@ def make_web(app: App, version: str, allowed: set[str] | None = None) -> web.App
             web.get("/", handlers.shell_page),
             web.get("/settings", handlers.settings_page),
             web.get("/health", handlers.health),
+            web.post("/backup/{what:pause|resume}", handlers.backup),
             web.get("/api/state", handlers.state),
             web.get("/api/choices", handlers.choices),
             web.post("/api/link", handlers.link),
             web.post("/api/machine", handlers.machine),
             web.post("/api/unlink", handlers.unlink),
             web.post("/api/settings", handlers.settings),
+            web.post("/api/check", handlers.check),
             web.post("/api/update", handlers.update),
             web.post("/api/restart", handlers.restart),
+            web.post("/api/agent", handlers.agent),
             web.post("/api/ask", handlers.ask),
             web.route("*", MOUNT + "/{path:.*}", app.proxy.handle),
             web.static("/static/", STATIC),
@@ -116,6 +120,8 @@ class Handlers:
         """Refuse who may not be here, and give every answer of the app's own page its headers."""
         if request.path == "/health":
             return await handler(request)
+        if request.path.startswith("/backup/"):
+            return await handler(request) if request.remote == "127.0.0.1" else web.Response(status=403)
         if request.path == "/integration":
             # It has its own key as well.
             return await self.app.bridge.handle(request) if request.remote in self._core else web.Response(status=403)
@@ -136,6 +142,13 @@ class Handlers:
         return answer
 
     async def health(self, _: web.Request) -> web.Response:
+        return web.Response(text="ok")
+
+    async def backup(self, request: web.Request) -> web.Response:
+        if request.match_info["what"] == "pause":
+            await self.app.runtime.pause()
+        else:
+            self.app.runtime.resume()
         return web.Response(text="ok")
 
     # ---------------------------------------------------------------- pages
@@ -183,8 +196,18 @@ class Handlers:
         self.app.change_settings(data)
         return web.json_response({})
 
+    async def check(self, _: web.Request) -> web.Response:
+        await self.app.check()
+        return web.json_response({})
+
     async def update(self, _: web.Request) -> web.Response:
         await self.app.update()
+        return web.json_response({})
+
+    async def agent(self, request: web.Request) -> web.Response:
+        """Install or remove a coding agent. The state then tells how that goes."""
+        data = await read_body(request)
+        self.app.agents.begin(str(data.get("id", "")), str(data.get("do", "")))
         return web.json_response({})
 
     async def restart(self, _: web.Request) -> web.Response:

@@ -1,4 +1,4 @@
-"""Starts the app: the web server, the voice assistant and everything in app.py. Stops them in time for a backup."""
+"""Starts the app: the web server, the voice assistant and everything in app.py. Stops them quickly."""
 
 from __future__ import annotations
 
@@ -79,8 +79,8 @@ async def main() -> None:
         _LOGGER.info("Stopping")
         if telling:
             telling.cancel()
-        # A backup stops the app, and Home Assistant kills it when that takes more than 30 seconds.
-        # Then it does not start it again. So don't wait long for whoever is still connected.
+        # Home Assistant kills the app when stopping takes more than 30 seconds, and may not start it
+        # again. So don't wait long for whoever is still connected.
         try:
             async with asyncio.timeout(10):
                 await app.bridge.close()

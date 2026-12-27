@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from typing import Any
 
 from .app import App
@@ -13,7 +14,8 @@ from .proxy import MOUNT
 from .runtime import scrub
 
 RECENT_TASKS = 10
-PRESENCE_CLASSES = ("occupancy", "motion", "presence")
+ON_OR_HOME = {"person", "device_tracker", "group", "binary_sensor", "input_boolean", "schedule", "switch"}
+"""Domains with entities that are on or home, or not."""
 NOT_FOR_NEWS = {"send_message", "persistent_notification"}
 """Actions of notify that need more than a title and a message, or that the app uses by itself."""
 
@@ -28,11 +30,14 @@ def page_state(app: App, version: str) -> dict[str, Any]:
         "problem": app.problem,
         "t3": app.runtime.version,
         "newest": app.newest,
+        "checked": app.checked,
+        "updated": app.runtime.updated(),
         "ahead": app.ahead,
         "page": f"{MOUNT[1:]}/",
         "questions": app.asker.problem,
         "home": app.home.problem,
         "integration": {"status": app.bridge.status, "problem": app.bridge.problem},
+        "agents": app.agents.shown(),
         "links": [{"id": short(one["environmentId"]), "name": one.get("label", "")} for one in app.links],
         "machine": short(app.settings.machine),
         "shown": sorted(short(machine) for machine in app.environments.known),
@@ -76,26 +81,26 @@ async def _home_choices(ha: HomeAssistant) -> dict[str, Any]:
     groups: dict[str, list[dict[str, str]]] = {
         "media_player": [],
         "tts": [],
-        "presence": [],
+        "on_or_home": [],
         "assist_satellite": satellites,
     }
     for state in states:
-        entity, attributes = state["entity_id"], state.get("attributes", {})
-        kind = _kind(entity, attributes)
+        entity = state["entity_id"]
+        domain = entity.split(".")[0]
+        kind = "on_or_home" if domain in ON_OR_HOME else domain
         if kind in groups:
-            groups[kind].append({"id": entity, "name": str(attributes.get("friendly_name") or entity)})
+            groups[kind].append({"id": entity, "name": str(state.get("attributes", {}).get("friendly_name") or entity)})
+    _tell_apart(groups["on_or_home"])
     notify = [f"notify.{name}" for name in sorted(services.get("notify", [])) if name not in NOT_FOR_NEWS]
     return {"entities": {kind: _by_name(entities) for kind, entities in groups.items()}, "notify": notify}
 
 
-def _kind(entity: str, attributes: dict[str, Any]) -> str:
-    """The entity's domain, or presence for anything that can tell whether someone is there."""
-    domain = entity.split(".")[0]
-    if domain in ("person", "group"):
-        return "presence"
-    if domain == "binary_sensor" and attributes.get("device_class") in PRESENCE_CLASSES:
-        return "presence"
-    return domain
+def _tell_apart(entities: list[dict[str, str]]) -> None:
+    """Entities with the same name get their id with it."""
+    count = Counter(one["name"] for one in entities)
+    for one in entities:
+        if count[one["name"]] > 1:
+            one["name"] = f"{one['name']} ({one['id']})"
 
 
 async def _incubator_devices(ha: HomeAssistant) -> list[dict[str, str]]:

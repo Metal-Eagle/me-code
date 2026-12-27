@@ -1,5 +1,6 @@
 """Getting T3 Code, updating it, and going back when a version does not start."""
 
+import asyncio
 import hashlib
 import io
 import tarfile
@@ -119,6 +120,28 @@ async def test_gets_updates_without_a_usable_list_of_tested_versions(t3, host, t
     assert await t3.newest("stable") == "2.0.0"
 
 
+async def test_stands_still_during_a_backup_and_goes_on(t3, monkeypatch):
+    await t3.switch("1.0.0")
+    process = t3._process.pid
+    await t3.pause()
+    assert runtime.stands_still(process), "its database can change while it is copied"
+    t3.resume()
+    assert await t3.answers()
+    assert t3._process.pid == process, "it was started again"
+
+    monkeypatch.setattr(runtime, "PAUSE_AT_MOST", 0.05)
+    await t3.pause()
+    await until(lambda: not runtime.stands_still(process), "going on when nobody says the backup is over")
+
+
+async def test_stops_at_once_while_it_stands_still(t3):
+    """Home Assistant kills the app when it takes too long."""
+    await t3.switch("1.0.0")
+    await t3.pause()
+    async with asyncio.timeout(3):
+        await t3.stop()
+
+
 async def test_goes_back_with_the_old_data_when_a_version_does_not_start(t3):
     await t3.switch("2.0.0")
     with pytest.raises(RuntimeProblem, match=r"2\.0\.0 is running again"):
@@ -174,6 +197,17 @@ async def test_a_version_that_does_not_start_is_tried_once(host, session, tmp_pa
     with pytest.raises(RuntimeProblem, match=r"1\.0\.0 is running again"):
         await app._update_if_idle()
     await app._update_if_idle()  # Would raise again.
+    assert app.runtime.version == "1.0.0"
+    await app.close()
+
+
+async def test_looks_without_updating_when_that_is_off(host, session, tmp_path, unused_tcp_port):
+    app = App(tmp_path, session, unused_tcp_port)
+    await app.update()
+    app.settings.auto_update = False
+    host.tags["latest"] = "2.0.0"
+    await app._update_if_idle()
+    assert app.newest == "2.0.0", "the page can't offer it"
     assert app.runtime.version == "1.0.0"
     await app.close()
 

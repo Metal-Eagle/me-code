@@ -17,6 +17,7 @@ sidebar (browser) ─> Home Assistant ─> web.py ─> proxy.py ─────�
 | --- | --- |
 | `__main__.py`, `app.py` | Start and stop. `App` makes all parts, keeps T3 Code running and updated, and links the machine |
 | `runtime.py` | Downloads, checks, starts and updates T3 Code |
+| `agents.py` | Installs coding agents in the app, for threads that run here |
 | `client.py` | Calls T3 Code's tools over MCP. `Client`: the one in this app. `MachineClient`: the user's machine |
 | `environments.py` | The app's sign-in at the user's machines |
 | `voice.py` | The voice assistant that Home Assistant sees (Wyoming protocol) |
@@ -34,6 +35,7 @@ sidebar (browser) ─> Home Assistant ─> web.py ─> proxy.py ─────�
 | `web.py`, `page_data.py` | The app's own page and its API, and what that page shows |
 | `proxy.py` | T3 Code's page under Home Assistant's long path |
 | `settings.py` | The settings, and `Store`: one JSON file |
+| `backup.py` | Home Assistant runs it before and after a backup, to let T3 Code stand still |
 | `background.py` | Helpers for work in the background |
 | `static/` | `shell.*`: the page in the sidebar. `settings.*`, `menu.js`, `theme.js`: the settings. `t3.js`: put in T3 Code's page |
 
@@ -68,10 +70,12 @@ sidebar (browser) ─> Home Assistant ─> web.py ─> proxy.py ─────�
   The user then has to restart Home Assistant once.
 - **Names**: the app and the integration have "(Unofficial)" in their title, as T3's trademark policy asks. The device is
   just "T3 Code", because Home Assistant makes the names of the entities from it.
-- **Stopping has to be quick.** A backup stops the app, and Home Assistant kills it after 30 seconds and does not start it
-  again.
+- **Stopping has to be quick.** Home Assistant kills the app after 30 seconds. A backup does not stop it, but only pauses T3 Code
+  (`backup.py`).
 - **Who gets in** is checked in `web.py` (`guard`), `voice.py` (`ALLOWED`), `bridge.py` and `home.py` (a key). Agents reach
   only what the user exposes to voice assistants.
+- **T3 Code and agents in the app run as the user `t3`**, not as root (`runtime.py`, `USER`). Files that only the app may see are
+  `0600` or under `/private`.
 - **No secrets in the log**: use `scrub` for text of T3 Code. Nothing personal in the repository, also not in tests.
 - A new sentence goes in every language of `sentences.py`. A new setting goes in `settings.py`, `static/settings.html` and
   the lists at the top of `static/settings.js`.

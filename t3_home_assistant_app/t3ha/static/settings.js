@@ -7,7 +7,6 @@ const TEXT_SETTINGS = [
   "effort",
   "speaker",
   "tts",
-  "presence",
   "ask_satellite",
   "control_address",
   "quiet_from",
@@ -15,7 +14,7 @@ const TEXT_SETTINGS = [
 ];
 const NUMBER_SETTINGS = ["reply_seconds", "ask_again"];
 const SWITCH_SETTINGS = ["auto_update", "ask_aloud", "ask_phone", "summary", "integration", "entities", "control"];
-const LIST_SETTINGS = ["notify", "ask_projects"];
+const LIST_SETTINGS = ["notify", "ask_projects", "speak_when"];
 
 const TASK_STATUS = {
   running: "Working",
@@ -107,6 +106,12 @@ function fillList(name, items, nameOfGone) {
   $(name).replaceChildren(...options);
 }
 
+/** In a long list, what is chosen would be hard to find back. */
+const chosenFirst = (items, chosen) => [
+  ...items.filter((item) => chosen.includes(item.id)),
+  ...items.filter((item) => !chosen.includes(item.id)),
+];
+
 /** A model is chosen together with its provider, so the menu's value has both. */
 const modelValue = (provider, model) => (provider && model ? JSON.stringify([provider, model]) : "");
 const chosenModel = () => ($("model").value ? JSON.parse($("model").value) : ["", ""]);
@@ -139,13 +144,13 @@ function showSettings() {
   showEfforts(settings.effort);
   fillMenu($("speaker"), entities.media_player || [], settings.speaker);
   fillMenu($("tts"), entities.tts || [], settings.tts);
-  fillMenu($("presence"), entities.presence || [], settings.presence);
   fillMenu($("ask_satellite"), entities.assist_satellite || [], settings.ask_satellite);
   fillList(
     "notify",
     notify.map((id) => ({ id, name: notifyName(id) })),
     notifyName,
   );
+  fillList("speak_when", chosenFirst(entities.on_or_home || [], settings.speak_when), (id) => `${id} (not found now)`);
   fillList("ask_projects", projects, () => "A project that is not found now");
   for (const name of ["control_address", "quiet_from", "quiet_to", ...NUMBER_SETTINGS]) $(name).value = settings[name];
   for (const name of SWITCH_SETTINGS) $(name).checked = settings[name];
@@ -182,7 +187,24 @@ function showApp(state) {
     lastProblem = state.problem;
     showProblem(state.problem);
   }
+  showVersion(state);
+}
+
+/** Seconds since 1970, as a date and a time. */
+const when = (seconds) => new Date(seconds * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
+function showVersion(state) {
+  const { t3, newest, ahead, checked, updated } = state;
+  const isBusy = ["starting", "updating"].includes(state.state);
+  const hasUpdate = Boolean(newest) && newest !== t3 && !ahead;
+  const isPinned = !["stable", "nightly"].includes(state.settings.channel);
   $("t3-version").textContent = versionText(state);
+  $("update").hidden = !hasUpdate;
+  $("check").hidden = hasUpdate || (isPinned && newest === t3);
+  $("update").disabled = $("check").disabled = isBusy;
+  $("update").textContent = state.state === "updating" ? "Updating…" : "Update now";
+  $("updated").textContent = updated ? when(updated) : "Not yet";
+  $("checked").textContent = checked ? `Last looked for a new version: ${when(checked)}` : "";
 }
 
 function versionText({ t3, newest, ahead }) {
@@ -250,6 +272,43 @@ function showTasks(tasks) {
   $("tasks").replaceChildren(...rows);
 }
 
+/** One row for each agent. Drawn only when something changed, so a button keeps the focus. */
+let agentsDrawn = "";
+function showAgents(agents) {
+  const now = JSON.stringify(agents);
+  if (now === agentsDrawn) return;
+  agentsDrawn = now;
+  $("agents").replaceChildren(...agents.map(agentRow));
+}
+
+function agentRow({ id, name, installed, busy, problem }) {
+  const make = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text });
+  const button = (what, text, className = "") => {
+    const made = make("button", className, text);
+    made.type = "button";
+    made.disabled = Boolean(busy);
+    made.setAttribute("aria-label", `${text} ${name}`);
+    made.addEventListener("click", () => {
+      if (what === "remove" && !confirm(`Remove ${name} from this app? Its sign-in stays.`)) return;
+      during(made, async () => {
+        await api("agent", { id, do: what });
+        await refresh();
+      });
+    });
+    return made;
+  };
+  const row = make("div", "row", "");
+  const text = make("span", "what", "");
+  const actions = make("span", "actions", "");
+  const state = { install: "Installing, one at a time. This can take a few minutes.", remove: "Removing." }[busy];
+  text.append(make("span", "name", name), make("span", "hint", state || (installed ? "Installed" : "Not installed")));
+  if (problem) text.append(make("span", "hint problem", problem));
+  actions.append(button("install", installed ? "Update" : "Install"));
+  if (installed) actions.append(button("remove", "Remove", "danger"));
+  row.append(text, actions);
+  return row;
+}
+
 /** The choices take longer to get, so only when they can be others. */
 async function refreshChoices(state) {
   const wanted = `${state.state === "running"}/${state.linked}/${state.link?.label}`;
@@ -275,6 +334,7 @@ async function refresh() {
   showMachine(state);
   showSections(state);
   showTasks(state.tasks);
+  showAgents(state.agents);
   await refreshChoices(state);
 }
 
@@ -393,6 +453,14 @@ $("restart").addEventListener("click", ({ target }) => {
     $("saved").textContent = "Home Assistant restarts";
   });
 });
+
+$("check").addEventListener("click", ({ target }) =>
+  during(target, async () => {
+    await api("check", {});
+    await refresh();
+    if ($("update").hidden) $("saved").textContent = "No new version";
+  }),
+);
 
 $("update").addEventListener("click", ({ target }) =>
   during(target, async () => {

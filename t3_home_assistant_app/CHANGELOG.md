@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.0
+
+- **Only speak when**: choose more than one entity, also switches, helpers and any on/off sensor. It speaks when one of
+  them is on, true or home. What you chose before is kept.
+- **Agents in this app**: buttons to install, update and remove Claude Code, Codex, Antigravity, GitHub Copilot, OpenCode,
+  Kiro, Muse Code, Pi and fx. For threads that run in Home Assistant itself. Turn one on and sign in, in T3 Code's
+  settings.
+- T3 Code and its agents now run as a user without rights, and can't reach Home Assistant's configuration or token.
+- A backup no longer restarts the app, and neither does a copy of the whole machine, as Proxmox makes. T3 Code stands still while its data is copied, and then goes on.
+- The settings show when T3 Code was last updated, and when the app last looked for a new version. **Update now** is only
+  there when there is a new version, else it is **Check for updates**.
+- With **Update by itself** off, the app still looks for new versions. Before, it only looked once after it started.
+- A problem that is over no longer stays on the settings page.
+- Voice tasks get a clearer title, without "Okay, can you" and "uh".
+- A saved setting that can't be used no longer resets all the others.
+- Much less in the logs of the app and of Home Assistant's Supervisor.
+
 ## 0.10.1
 
 - The app and the integration now have **(Unofficial)** in their name. With **T3 Code as a device** on, restart Home

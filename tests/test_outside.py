@@ -95,6 +95,21 @@ def test_settings_survive_another_version_and_a_damaged_file(tmp_path):
     assert load_settings(store) == Settings()
 
 
+def test_settings_of_an_older_version_are_kept(tmp_path):
+    store = Store(tmp_path / "settings.json")
+    store.save({"machine": "m1", "presence": "person.x", "ask_again": "wrong"})
+    settings = load_settings(store)
+    assert settings.machine == "m1", "one wrong value reset the others"
+    assert settings.speak_when == ["person.x"], "it would speak when nobody is home"
+
+
+async def test_only_the_app_itself_can_pause_t3_code(app, aiohttp_client, monkeypatch):
+    client = await aiohttp_client(make_web(app, "1"))
+    assert (await client.post("/backup/pause")).status == 200
+    monkeypatch.setattr("aiohttp.web.BaseRequest.remote", "172.30.32.2")
+    assert (await client.post("/backup/pause")).status == 403
+
+
 class FakeHA(HomeAssistant):
     """Remembers which actions ran. Those in ``broken`` do not work."""
 
@@ -107,7 +122,7 @@ class FakeHA(HomeAssistant):
         self.done.append(action)
 
     async def state(self, entity):
-        return "not_home"
+        return {"person.x": "not_home", "input_boolean.on": "on"}.get(entity)
 
 
 SPEAKER = {"speaker": "media_player.a", "tts": "tts.b"}
@@ -119,7 +134,14 @@ SATELLITE_SAYS, IN_HOME_ASSISTANT = "assist_satellite.announce", "persistent_not
     [
         pytest.param({}, MIDDAY, [], {SATELLITE_SAYS, IN_HOME_ASSISTANT}, id="nothing chosen"),
         pytest.param({}, NIGHT, [], {IN_HOME_ASSISTANT}, id="quiet time"),
-        pytest.param({"presence": "person.x"}, MIDDAY, [], {IN_HOME_ASSISTANT}, id="nobody home"),
+        pytest.param({"speak_when": ["person.x", "sensor.y"]}, MIDDAY, [], {IN_HOME_ASSISTANT}, id="nobody home"),
+        pytest.param(
+            {"speak_when": ["person.x", "input_boolean.on"]},
+            MIDDAY,
+            [],
+            {SATELLITE_SAYS, IN_HOME_ASSISTANT},
+            id="one of them is on",
+        ),
         pytest.param({"notify": ["notify.phone"]}, NIGHT, [], {"notify.phone"}, id="phone"),
         pytest.param({"notify": ["notify.phone"]}, NIGHT, ["notify.phone"], {IN_HOME_ASSISTANT}, id="phone fails"),
         pytest.param(SPEAKER, MIDDAY, [SATELLITE_SAYS], {"tts.speak", IN_HOME_ASSISTANT}, id="satellite fails"),

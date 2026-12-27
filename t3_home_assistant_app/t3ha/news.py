@@ -13,6 +13,8 @@ from .settings import Settings
 
 _LOGGER = logging.getLogger(__name__)
 PHONE = "notify.mobile_app_"
+YES = ("on", "home", "true")
+"""The states with which an entity of ``speak_when`` lets it speak."""
 
 
 def quiet(now: time, start: str, end: str) -> bool:
@@ -32,9 +34,10 @@ class News:
     async def may_speak(self) -> bool:
         if quiet(self._now().time(), self.settings.quiet_from, self.settings.quiet_to):
             return False
-        if self.settings.presence:
-            return await self.ha.state(self.settings.presence) in ("on", "home")
-        return True
+        if not self.settings.speak_when:
+            return True
+        states = await asyncio.gather(*(self.ha.state(entity) for entity in self.settings.speak_when))
+        return any((state or "").lower() in YES for state in states)
 
     async def tell(
         self, title: str, text: str, satellite: str | None = None, buttons: dict[str, Any] | None = None

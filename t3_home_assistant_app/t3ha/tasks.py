@@ -229,7 +229,7 @@ class Tasks:
         projects, model = await asyncio.gather(self.catalog.projects(), self.catalog.model_selection())
         project, request = understanding.pick_project(text, projects)
         project = project or self.settings.project
-        title = speech.title_of(request)
+        title = speech.title_of_request(request)
         arguments: dict[str, Any] = {
             "environmentId": machine,
             "title": title,

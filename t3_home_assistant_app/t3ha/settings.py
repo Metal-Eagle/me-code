@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from dataclasses import asdict, dataclass, field, fields
@@ -11,6 +12,7 @@ from typing import Any
 
 from .runtime import CHANNELS, VERSION
 
+_LOGGER = logging.getLogger(__name__)
 ACCESS = ("approval-required", "auto-accept-edits", "auto", "full-access")
 ENTITY = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 SATELLITE = re.compile(r"assist_satellite\.[a-z0-9_]+|[0-9a-f]{32}")
@@ -36,8 +38,8 @@ class Settings:
     """A media player for news, when the satellite that asked can't be used."""
     tts: str = ""
     notify: list[str] = field(default_factory=list)
-    presence: str = ""
-    """Speak only while this is on or home."""
+    speak_when: list[str] = field(default_factory=list)
+    """Speak only while one of these is on, true or home. Empty: always."""
     ask_aloud: bool = False
     """Ask the questions of the user's own threads too, in ``ask_projects``."""
     ask_phone: bool = True
@@ -82,13 +84,15 @@ class Settings:
             raise ValueError("ask_projects has something that is not a project.")
         if merged["ask_satellite"] and not SATELLITE.fullmatch(merged["ask_satellite"]):
             raise ValueError("ask_satellite is not a satellite.")
-        for name in ("speaker", "tts", "presence"):
+        for name in ("speaker", "tts"):
             if merged[name] and not ENTITY.fullmatch(merged[name]):
                 raise ValueError(f"{name} is not an entity.")
         if merged["control_address"] and not HOST.fullmatch(merged["control_address"]):
             raise ValueError("Fill in only a name or an IP address, such as 192.168.1.20.")
         if not all(isinstance(n, str) and ENTITY.fullmatch(n) for n in merged["notify"]):
             raise ValueError("notify has something that is not an action or entity.")
+        if not all(isinstance(one, str) and ENTITY.fullmatch(one) for one in merged["speak_when"]):
+            raise ValueError("speak_when has something that is not an entity.")
         for name in ("quiet_from", "quiet_to"):
             if merged[name] and not CLOCK.fullmatch(merged[name]):
                 raise ValueError(f"{name} is not a time.")
@@ -121,10 +125,14 @@ class Store:
 
 
 def load_settings(store: Store) -> Settings:
+    """One by one, so a value this version can't use doesn't cost the others."""
     settings = Settings()
-    known = {f.name for f in fields(settings)}
-    try:
-        settings.change({k: v for k, v in store.load_dict().items() if k in known})
-    except ValueError:
-        return Settings()
+    saved = store.load_dict()
+    if (before := saved.get("presence")) and "speak_when" not in saved:
+        saved["speak_when"] = [before]  # Until 0.10 there was only one.
+    for name in {f.name for f in fields(settings)} & set(saved):
+        try:
+            settings.change({name: saved[name]})
+        except ValueError as err:
+            _LOGGER.warning("A saved setting can't be used: %s", err)
     return settings

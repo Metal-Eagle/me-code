@@ -13,6 +13,7 @@ import hashlib
 import logging
 import os
 import platform
+import pwd
 import re
 import shutil
 import signal
@@ -21,6 +22,7 @@ import tempfile
 import time
 from collections import deque
 from pathlib import Path
+from typing import Any
 
 import aiohttp
 
@@ -38,6 +40,11 @@ ARCHS = {"x86_64": "linux-x64", "amd64": "linux-x64", "aarch64": "linux-arm64", 
 
 START_TIMEOUT = 120
 STOP_TIMEOUT = 15
+PAUSE_AT_MOST = 600
+"""Seconds. After that a backup is over, or nobody will say that it is."""
+USER = "t3"
+"""Made in the Dockerfile. T3 Code and its agents run as this user, so they can't reach what is only for the app: its
+sign-ins, and Home Assistant's token and configuration."""
 LOG_LINES = 200
 SECRET = re.compile(r"(token|code|secret|authorization)([=: ]+)(bearer )?[^\s&\"']+", re.I)
 
@@ -54,7 +61,8 @@ def scrub(line: str) -> str:
 class Runtime:
     """One T3 Code server, on this machine only."""
 
-    def __init__(self, data: Path, session: aiohttp.ClientSession, port: int = 3773) -> None:
+    def __init__(self, data: Path, session: aiohttp.ClientSession, port: int = 3773, user: str = USER) -> None:
+        self.user = find_user(user)
         self.versions = data / "runtime"
         self.base = data / "t3"
         self.home = data / "home"
@@ -66,6 +74,7 @@ class Runtime:
         self._session = session
         self._process: asyncio.subprocess.Process | None = None
         self._reader: asyncio.Task[None] | None = None
+        self._resume_later: asyncio.TimerHandle | None = None
         for folder in (self.versions, self.base, self.home):
             folder.mkdir(parents=True, exist_ok=True)
 
@@ -109,6 +118,13 @@ class Runtime:
         except OSError:
             return None
         return version if self.program(version).is_file() else None
+
+    def updated(self) -> float:
+        """When it changed to this version. 0: never."""
+        try:
+            return (self.versions / "current").stat().st_mtime
+        except OSError:
+            return 0.0
 
     def program(self, version: str) -> Path:
         return self.versions / version / "t3"
@@ -155,25 +171,40 @@ class Runtime:
 
     def env(self) -> dict[str, str]:
         return {
-            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "PATH": f"{self.home}/.local/bin:{os.environ.get('PATH', '/usr/bin:/bin')}",
             "HOME": str(self.home),
+            "SHELL": "/bin/bash",
             "LANG": "C.UTF-8",
             "T3CODE_TELEMETRY_ENABLED": "false",
         }
 
+    def as_user(self) -> dict[str, Any]:
+        """How to start a program for T3 Code's user."""
+        if self.user is None:
+            return {"env": self.env()}
+        who = {"user": self.user.pw_uid, "group": self.user.pw_gid, "extra_groups": []}
+        return {"env": {**self.env(), "USER": self.user.pw_name, "LOGNAME": self.user.pw_name}, **who}
+
+    async def own_files(self) -> None:
+        """Before 0.11 T3 Code ran as root, and so do the copies made here."""
+        if self.user is not None:
+            await asyncio.to_thread(give, (self.base, self.home), self.user.pw_uid, self.user.pw_gid)
+
     async def start(self, version: str) -> None:
         """Start the server and wait until it answers."""
         await self.stop()
+        await self.own_files()
         self.log.clear()
         _LOGGER.info("Starting T3 Code %s", version)
         self._process = await asyncio.create_subprocess_exec(
             str(self.program(version)),
             "serve", "--host", "127.0.0.1", "--port", str(self.port), "--base-dir", str(self.base),
-            env=self.env(),
+            cwd=self.home,
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             start_new_session=True,
+            **self.as_user(),
             limit=1 << 20,
         )  # fmt: skip
         self._reader = asyncio.create_task(self._read(self._process))
@@ -198,7 +229,34 @@ class Runtime:
         except (aiohttp.ClientError, TimeoutError):
             return False
 
+    @property
+    def paused(self) -> bool:
+        return self._resume_later is not None
+
+    async def pause(self) -> None:
+        """Let it stand still, so its database can be copied. What is asked of it meanwhile waits."""
+        self.resume()
+        process = self._process
+        if process is None or process.returncode is not None:
+            return
+        self._resume_later = asyncio.get_running_loop().call_later(PAUSE_AT_MOST, self.resume)
+        signal_group(process.pid, signal.SIGSTOP)
+        for _ in range(100):
+            if stands_still(process.pid):
+                return
+            await asyncio.sleep(0.01)
+        _LOGGER.warning("T3 Code did not stand still for the backup")
+
+    def resume(self) -> None:
+        if self._resume_later is None:
+            return
+        self._resume_later.cancel()
+        self._resume_later = None
+        if self._process is not None and self._process.returncode is None:
+            signal_group(self._process.pid, signal.SIGCONT)
+
     async def stop(self) -> None:
+        self.resume()  # Or it would not hear that it has to stop.
         process, self._process, self.version = self._process, None, None
         if process is not None and process.returncode is None:
             signal_group(process.pid, signal.SIGTERM)
@@ -242,7 +300,8 @@ class Runtime:
             raise RuntimeProblem("T3 Code is not installed yet.")
         process = await asyncio.create_subprocess_exec(
             str(self.program(version)), *args, "--base-dir", str(self.base),
-            env=self.env(),
+            cwd=self.home,
+            **self.as_user(),
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
@@ -313,9 +372,35 @@ def copy_data(source: Path, to: Path) -> None:
     shutil.copytree(source, to, symlinks=True, ignore_dangling_symlinks=True)
 
 
+def find_user(name: str) -> pwd.struct_passwd | None:
+    """None: go on as who the app runs as, as during development."""
+    try:
+        return pwd.getpwnam(name) if os.geteuid() == 0 else None
+    except KeyError:
+        return None
+
+
+def give(folders: tuple[Path, ...], uid: int, gid: int) -> None:
+    """Make these someone's own. The top goes last, so it tells whether all was done."""
+    for top in folders:
+        if top.stat().st_uid == uid:
+            continue
+        for folder, subfolders, files in os.walk(top, topdown=False):
+            for name in (*subfolders, *files):
+                os.lchown(os.path.join(folder, name), uid, gid)
+        os.lchown(top, uid, gid)
+
+
 def plain_error(text: str) -> str:
     lines = [line.strip() for line in text.splitlines() if line.strip() and line.strip() != "ERROR"]
     return " ".join(lines[-3:])[:400] or "T3 Code gave no reason."
+
+
+def stands_still(pid: int) -> bool:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] in ("T", "Z")
+    except OSError:
+        return True  # It is gone.
 
 
 def signal_group(pid: int, number: signal.Signals) -> None:

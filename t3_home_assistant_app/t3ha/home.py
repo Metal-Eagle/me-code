@@ -28,6 +28,8 @@ NAME = "t3-home-assistant-app"
 PORT = 10401
 VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 """Of MCP, the newest first."""
+LOOK_AGAIN = 600
+"""Seconds until it looks again whether its own address changed."""
 MOST = 100
 """Entities in one call."""
 SWITCH = {"turn_on", "turn_off", "toggle"}
@@ -114,6 +116,8 @@ class Home:
         self._runner: web.AppRunner | None = None
         self._checked = ""
         """The address that was registered, or seen to be, since the app started."""
+        self._looked_at, self._looked_for = 0.0, ""
+        """When, and with which ``control_address``, the address was last looked up."""
         self._lock = asyncio.Lock()
         self._areas: tuple[float, dict[str, str]] = (0.0, {})
 
@@ -146,8 +150,9 @@ class Home:
                 await self._register(wanted)
                 self.problem = ""
             except (*T3_PROBLEMS, *HA_PROBLEMS, OSError) as err:
-                self.problem = str(err) or "Home Assistant does not answer."
-                _LOGGER.info("Agents can't control the home yet: %s", self.problem)
+                before, self.problem = self.problem, str(err) or "Home Assistant does not answer."
+                if self.problem != before:
+                    _LOGGER.info("Agents can't control the home yet: %s", self.problem)
 
     async def _leave(self) -> None:
         for machine in list(self._saved["leave"]):
@@ -177,6 +182,9 @@ class Home:
         self._runner = runner
 
     async def _register(self, machine: str) -> None:
+        now, wanted = time.monotonic(), self.settings.control_address
+        if self._checked and self._looked_for == wanted and now - self._looked_at < LOOK_AGAIN:
+            return
         port = await self.ha.port(self._port)
         if port is None:
             raise ToolProblem("Its port is off. Turn it on in this app's configuration, under Network.")
@@ -184,6 +192,7 @@ class Home:
         if not host:
             raise ToolProblem("Fill in Home Assistant's address.")
         url = f"http://{f'[{host}]' if ':' in host else host}:{port}/mcp"
+        self._looked_at, self._looked_for = now, wanted
         if url == self._checked:
             return
         client = self.machine(machine)

@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 from collections.abc import Coroutine
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import aiohttp
 
+from .agents import Agents
 from .asker import Asker
 from .background import Jobs, cancel
 from .board import Board
@@ -48,6 +50,7 @@ class App:
 
         # T3 Code in this app, and the machines it knows.
         self.runtime = Runtime(data, session, t3_port)
+        self.agents = Agents(self.runtime)
         self.client = Client(self.runtime, session)
         self.environments = Environments(session, Store(data / "environments.json"))
         self.proxy = Proxy(self.runtime, session, Store(data / "web.json"), self.environments)
@@ -70,6 +73,8 @@ class App:
         self.problem = ""
         self.newest = ""
         """The newest version of the channel. Empty: not looked up yet."""
+        self.checked = 0.0
+        """When that was looked up."""
         self.link: dict[str, Any] | None = None
         self.links: list[dict[str, Any]] = []
         """Every machine linked to the T3 Code in this app. Voice uses one of them: ``link``."""
@@ -97,6 +102,7 @@ class App:
     async def close(self) -> None:
         await cancel(self._listener)
         await self._jobs.cancel()
+        await self.agents.close()
         await self.home.close()
         await self.board.close()
         await self.bridge.close()
@@ -181,7 +187,7 @@ class App:
                 if not self.runtime.running:
                     await self._start()
                     next_link = 0.0
-                if loop.time() >= self._next_update and (self.settings.auto_update or not self.newest):
+                if loop.time() >= self._next_update:
                     if await self._update_if_idle():
                         self._next_update = loop.time() + UPDATE_EVERY
                 if loop.time() >= next_link:
@@ -192,6 +198,8 @@ class App:
                 await self.home.apply_settings()
                 await self.bridge.apply_settings()
                 fails = 0
+                if not self._bad:
+                    self.problem = ""
             except T3_PROBLEMS as err:
                 fails += 1
                 self.problem = scrub(str(err))
@@ -221,9 +229,9 @@ class App:
 
     async def _update_if_idle(self) -> bool:
         """Look for a new version, and take it unless a task is going on. Returns whether that is dealt with."""
-        if self.newest and self.tasks.busy:
+        if self.newest and self.settings.auto_update and (self.tasks.busy or self.runtime.paused):
             return False  # Tried again every few seconds, so don't ask npm each time.
-        self.newest = await self.runtime.newest(self.settings.channel)
+        await self.check()
         if self.newest in (self.runtime.version, self._bad) or self.ahead or not self.settings.auto_update:
             return True
         if self.tasks.busy:
@@ -240,10 +248,19 @@ class App:
         running = self.runtime.version
         return bool(self.settings.channel in CHANNELS and running and self.newest and older(self.newest, running))
 
+    async def check(self) -> None:
+        """Look up the newest version, without taking it."""
+        while True:
+            channel = self.settings.channel
+            newest = await self.runtime.newest(channel)
+            if channel == self.settings.channel:  # Or the user chose another one meanwhile.
+                break
+        self.newest, self.checked = newest, time.time()
+
     async def update(self) -> None:
         """Take the newest version now, also when tasks are running."""
         async with self._busy:
-            self.newest = await self.runtime.newest(self.settings.channel)
+            await self.check()
             if self.newest == self.runtime.version:
                 return
             if self.ahead:

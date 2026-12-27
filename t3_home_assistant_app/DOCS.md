@@ -152,14 +152,31 @@ The action gives back what the app would say. Without the device, use `conversat
 
 ## News about tasks
 
-A result is spoken on the satellite you asked, unless it is quiet time or nobody is home (if you set that).
+A result is spoken on the satellite you asked, unless it is quiet time. With entities chosen at **Only speak when**, one of
+them must also be on, true or home, such as a person or a helper you switch yourself.
 It is also sent to the notifications you chose. With none chosen, it shows in Home Assistant itself.
+
+## Agents in this app
+
+Your agents normally work on your own machine. To run threads in Home Assistant itself too, install an agent under
+**Settings > Home Assistant > Agents in this app**. Then turn it on and sign in, in T3 Code under **Settings > Providers**.
+When it is not listed there, choose **Add provider**.
+Voice tasks still go to your own machine.
+
+- It uses the memory and disk of your Home Assistant machine: up to 1 GB of disk for one agent.
+- Each comes from its maker's own installer. **Update** gets the newest version, and they stay when this app is updated.
+- They run as a user without rights in this app. They can reach your network and the internet, but not Home Assistant's
+  configuration or token.
+- Backups have their sign-ins but not the programs. After restoring one, install them again.
 
 ## Stable or nightly
 
 Choose it under **Settings > Home Assistant**. The app takes a new version when it was tested in this app and no task is running, and goes back to the old one when the
 new one does not start. When there are no test results for three days, it takes the newest version. T3 Code can't open data from a newer version, so after changing from nightly to stable the app
 stays on its version until stable catches up.
+
+The settings show the version, when it was last updated and when the app last looked. **Update now** is there when there is
+a new version, else **Check for updates**.
 
 ## Let tasks use Home Assistant
 
@@ -182,6 +199,8 @@ Choose **Remove** under **Settings > Home Assistant**. That ends the link on bot
 end on your machine: remove "T3 Home Assistant App" under T3 Code's sharing and access settings. From your machine,
 you can end it under T3 Code's sharing and access settings: the entry is called "T3 Code" with the app's host name.
 A link also ends after 30 days without use; the app uses it every day.
+
+During a backup T3 Code stands still, so its page can wait for a moment.
 
 Home Assistant's backups contain the link and the sign-in. Keep them as safe as a password.
 
