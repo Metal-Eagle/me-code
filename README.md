@@ -24,7 +24,8 @@ The fixed voice sentences are in English and Dutch. Tasks can be in any language
 
 ## What you need
 
-- Home Assistant 2025.10 or newer, with apps (Home Assistant OS), on a 64-bit Intel/AMD or ARM processor.
+- Home Assistant 2025.10 or newer, with apps (Home Assistant OS), on a 64-bit Intel/AMD or ARM processor. Tested on
+  2026.12.
 - About 400 MB of free memory and 2 GB of disk there.
 - Another machine on your network with T3 Code 0.1.17 or newer and a signed-in agent. The app itself has no agent and no
   AI sign-in.

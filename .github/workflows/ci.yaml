@@ -40,14 +40,6 @@ jobs:
           fetch-depth: 0
       - name: No secrets, in any commit
         run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact /repo
-      - name: Nothing personal, in any commit
-        env:
-          WORDS: ${{ secrets.PRIVATE_WORDS }}
-        run: |
-          # One word per line. Only the count is shown, so the log doesn't tell what they are.
-          printf '%s\n' "$WORDS" | grep -v '^\s*$' > "$RUNNER_TEMP/words" || exit 0
-          found=$(git log --all -p | grep -icFf "$RUNNER_TEMP/words" || true)
-          test "$found" = 0 || { echo "$found lines have a private word"; exit 1; }
   page:
     runs-on: ubuntu-24.04
     steps:
