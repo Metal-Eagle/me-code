@@ -5,45 +5,51 @@
 > **Unofficial.** This project is not made by, affiliated with, endorsed by or maintained by T3 Tools, Inc.
 > "T3", "T3 Code" and the T3 logo belong to T3 Tools, Inc.
 
-[T3 Code](https://github.com/pingdotgg/t3code) in Home Assistant: its own web interface in the sidebar, and tasks for
-your agents by voice. It is a Home Assistant app (add-on), and works with the T3 Code on your own machine.
+I wanted [T3 Code](https://github.com/pingdotgg/t3code) in my Home Assistant, so I made this app (add-on). It puts T3
+Code's own web interface in the sidebar, and you can give tasks to your agents by voice. The work itself happens on your
+own machine, where you already have T3 Code.
 
 ![The app's settings inside T3 Code's settings: connect a machine, and choose what voice may do](art/settings.png)
 
-## What it does
+## What you can do with it
 
-- **T3 Code in the sidebar.** Connect your machine once, and see its projects and threads in every browser and phone.
-- **Tasks by voice.** Say it to a voice satellite. A short question is answered at once. A long task goes on in the
-  background, and you hear how it went.
-- **Questions from your agents**, asked aloud or sent to your phone with the answers as buttons.
-- **"What did I miss?"** tells what is done, what failed and what waits for you.
-- **For dashboards and automations:** entities, events and an action to start a task.
-- **Agents can control your home**, only what you expose to voice assistants. Off until you turn it on.
+- **T3 Code in the sidebar.** You connect your machine once, and then you have your projects and threads in every browser
+  and on your phone.
+- **Give tasks by voice.** Just say it to a voice satellite. A short question gets an answer right away, a longer task goes
+  on in the background and you hear how it went.
+- **Answer questions from your agents**, out loud or with buttons on your phone.
+- **Ask "What did I miss?"** and you hear what is done, what failed and what is waiting for you.
+- **Use it in dashboards and automations**, with entities, events and an action to start a task.
+- **Let agents control your home**, but only what you expose to voice assistants. This is off until you turn it on.
+- **Keep it quiet** at night, or while something is on, like a helper you switch yourself.
 
-The fixed voice sentences are in English and Dutch. Tasks can be in any language your agent speaks.
+The fixed voice sentences are in English and Dutch for now. The tasks can be in any language your agent speaks.
 
 ## What you need
 
-- Home Assistant 2025.10 or newer, with apps (Home Assistant OS), on a 64-bit Intel/AMD or ARM processor. Tested on
-  2026.12.
-- About 400 MB of free memory and 2 GB of disk there.
-- Another machine on your network with T3 Code 0.1.17 or newer and a signed-in agent. The app itself has no agent and no
-  AI sign-in.
+- Home Assistant OS on a 64-bit Intel/AMD or ARM processor. I run it on 2026.12. It should work from 2025.10, but I
+  didn't test it on a version that old.
+- About 400 MB of free memory and 2 GB of disk on that machine.
+- Another machine on your network with T3 Code 0.1.17 or newer, and an agent that is signed in.
+
+You can also install an agent in the app itself, for threads that run in Home Assistant. You don't need that to start.
 
 > **Warning:** tasks run on your T3 Code machine with the rights T3 Code has there, and anyone a satellite can hear can
-> give one. Read [the documentation](t3_home_assistant_app/DOCS.md#read-this-first) before you link it.
+> give one. So please read [this part of the documentation](t3_home_assistant_app/DOCS.md#read-this-first) before you
+> connect it.
 
 ## Install
 
 [![Add this repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMetal-Eagle%2Ft3-home-assistant-app)
 
-1. Press the button. Or open **Settings > Apps > Install app**, then **Repositories** in the menu, and add
+1. Press the button. Or go to **Settings > Apps > Install app**, open **Repositories** in the menu and add
    `https://github.com/Metal-Eagle/t3-home-assistant-app`.
 2. Install **T3 Home Assistant App (Unofficial)**, start it and open **T3 Code** in the sidebar.
-3. When T3 Code asks to set up agents, choose **Start without an agent**: yours are on your own machine.
-4. Run `t3 pair` on that machine, and paste the link it shows under **Settings > Home Assistant**.
+3. T3 Code asks to set up agents. Choose **Start without an agent**, because yours are on your own machine.
+4. Run `t3 pair` on that machine, and paste the link you get under **Settings > Home Assistant**.
 
-The [documentation](t3_home_assistant_app/DOCS.md#set-up) has the rest, such as voice.
+That's it for the sidebar. How to set up voice and the rest is in the
+[documentation](t3_home_assistant_app/DOCS.md#set-up).
 
 ## How it works
 
@@ -51,19 +57,22 @@ The [documentation](t3_home_assistant_app/DOCS.md#set-up) has the rest, such as 
 voice satellite -> Home Assistant -> this app, with T3 Code inside == link ==> your machine, with T3 Code and your agents
 ```
 
-The app updates T3 Code by itself, but only to versions that were tested in this app.
+The app keeps T3 Code up to date by itself. Every new version is first tested in this app, so an update that breaks the
+page is held back.
 
-## Help
+## Something not working?
 
-Look at [Problems](t3_home_assistant_app/DOCS.md#problems) first, then
-[open an issue](https://github.com/Metal-Eagle/t3-home-assistant-app/issues/new/choose). Found something that is not
-safe? See [SECURITY.md](SECURITY.md). What changed is in the [changelog](t3_home_assistant_app/CHANGELOG.md).
+Have a look at [Problems](t3_home_assistant_app/DOCS.md#problems) first. Not in there? Then
+[open an issue](https://github.com/Metal-Eagle/t3-home-assistant-app/issues/new/choose). If you found something that is not
+safe, please don't open an issue but use [SECURITY.md](SECURITY.md). What changed in each version is in the
+[changelog](t3_home_assistant_app/CHANGELOG.md).
 
 ## Privacy
 
-The app has no telemetry and turns T3 Code's off. It downloads T3 Code from its official GitHub release, and looks up
-versions in the npm registry and in the list of tested versions in this repository. Your settings and the link stay in
-the app's own storage. What you say goes to the AI provider you use in T3 Code.
+I don't collect anything, and the app turns T3 Code's telemetry off too. It downloads T3 Code from its official GitHub
+release, and looks up versions in the npm registry and in the list of tested versions in this repository. An agent is only
+downloaded when you install one. Your settings and the link stay in the app's own storage. What you say goes to the AI
+provider you use in T3 Code.
 
 ## Develop
 
@@ -78,8 +87,8 @@ cd t3_home_assistant_app && ../.venv/bin/python -m t3ha --data ../data --local
 
 Then open <http://127.0.0.1:8099>. `--local` lets only your own machine open the page.
 
-[AGENTS.md](AGENTS.md) has the map of the code: what is where, how the parts work together, and what to look out for.
-It is for people as much as for agents.
+Want to change something? Start with [AGENTS.md](AGENTS.md). It tells what is where, how the parts work together and what
+to look out for, also if you are not an agent.
 
 ### Release
 
@@ -90,7 +99,7 @@ It is for people as much as for agents.
 To try the app as a local app, without that image, leave `image` out of its `config.yaml`.
 
 A new T3 Code is [tested](tests_browser/README.md) every three hours. When that fails, the version is held back for
-everyone until the test passes, so look at why.
+everyone until the test passes, so have a look at why.
 
 ## License
 
