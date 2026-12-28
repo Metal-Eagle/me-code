@@ -74,7 +74,8 @@ It first asks if now is a good time:
 | "I'll do it on screen" | It does not ask this question again |
 
 Answer with an option, "the second one", or your own words, which are said back to you first. If you answer in T3 Code,
-the app stops asking. You get one notification for each question. In quiet time nothing is asked aloud.
+the app stops asking. You get one notification for each question. In quiet time, or while something at
+**Don't speak when** is on, nothing is asked aloud.
 
 - **Anyone the satellite can hear can answer**, also for threads with more access than voice tasks have. So choose only
   projects where you accept that. Approvals are never given by voice.
@@ -154,6 +155,8 @@ The action gives back what the app would say. Without the device, use `conversat
 
 A result is spoken on the satellite you asked, unless it is quiet time. With entities chosen at **Only speak when**, one of
 them must also be on, true or home, such as a person or a helper you switch yourself.
+While one of the entities at **Don't speak when** is on, true or home, nothing is spoken, whatever else you chose. Use it
+for a helper such as "Baby sleeps". It also stays silent when Home Assistant doesn't know the state of one of them.
 It is also sent to the notifications you chose. With none chosen, it shows in Home Assistant itself.
 
 ## Agents in this app

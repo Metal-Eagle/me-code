@@ -142,6 +142,17 @@ SATELLITE_SAYS, IN_HOME_ASSISTANT = "assist_satellite.announce", "persistent_not
             {SATELLITE_SAYS, IN_HOME_ASSISTANT},
             id="one of them is on",
         ),
+        pytest.param(
+            {"speak_when": ["input_boolean.on"], "silent_when": ["person.x", "input_boolean.on"]},
+            MIDDAY,
+            [],
+            {IN_HOME_ASSISTANT},
+            id="somebody home but the baby sleeps",
+        ),
+        pytest.param(
+            {"silent_when": ["person.x"]}, MIDDAY, [], {SATELLITE_SAYS, IN_HOME_ASSISTANT}, id="the baby is awake"
+        ),
+        pytest.param({"silent_when": ["sensor.y"]}, MIDDAY, [], {IN_HOME_ASSISTANT}, id="not known if the baby sleeps"),
         pytest.param({"notify": ["notify.phone"]}, NIGHT, [], {"notify.phone"}, id="phone"),
         pytest.param({"notify": ["notify.phone"]}, NIGHT, ["notify.phone"], {IN_HOME_ASSISTANT}, id="phone fails"),
         pytest.param(SPEAKER, MIDDAY, [SATELLITE_SAYS], {"tts.speak", IN_HOME_ASSISTANT}, id="satellite fails"),

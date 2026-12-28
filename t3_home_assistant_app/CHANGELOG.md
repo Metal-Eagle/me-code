@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.1
+
+- **Don't speak when**: choose entities that keep it silent while one of them is on, true or home, such as a helper for
+  when the baby sleeps. This goes before **Only speak when**. If you chose such a helper there, move it: there it lets
+  the app speak.
+
 ## 0.11.0
 
 - **Only speak when**: choose more than one entity, also switches, helpers and any on/off sensor. It speaks when one of

@@ -14,7 +14,7 @@ const TEXT_SETTINGS = [
 ];
 const NUMBER_SETTINGS = ["reply_seconds", "ask_again"];
 const SWITCH_SETTINGS = ["auto_update", "ask_aloud", "ask_phone", "summary", "integration", "entities", "control"];
-const LIST_SETTINGS = ["notify", "ask_projects", "speak_when"];
+const LIST_SETTINGS = ["notify", "ask_projects", "speak_when", "silent_when"];
 
 const TASK_STATUS = {
   running: "Working",
@@ -150,7 +150,9 @@ function showSettings() {
     notify.map((id) => ({ id, name: notifyName(id) })),
     notifyName,
   );
-  fillList("speak_when", chosenFirst(entities.on_or_home || [], settings.speak_when), (id) => `${id} (not found now)`);
+  for (const name of ["speak_when", "silent_when"]) {
+    fillList(name, chosenFirst(entities.on_or_home || [], settings[name]), (id) => `${id} (not found now)`);
+  }
   fillList("ask_projects", projects, () => "A project that is not found now");
   for (const name of ["control_address", "quiet_from", "quiet_to", ...NUMBER_SETTINGS]) $(name).value = settings[name];
   for (const name of SWITCH_SETTINGS) $(name).checked = settings[name];

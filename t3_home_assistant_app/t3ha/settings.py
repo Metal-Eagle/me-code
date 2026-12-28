@@ -40,6 +40,8 @@ class Settings:
     notify: list[str] = field(default_factory=list)
     speak_when: list[str] = field(default_factory=list)
     """Speak only while one of these is on, true or home. Empty: always."""
+    silent_when: list[str] = field(default_factory=list)
+    """Never speak while one of these is on, true or home, whatever ``speak_when`` says."""
     ask_aloud: bool = False
     """Ask the questions of the user's own threads too, in ``ask_projects``."""
     ask_phone: bool = True
@@ -91,8 +93,9 @@ class Settings:
             raise ValueError("Fill in only a name or an IP address, such as 192.168.1.20.")
         if not all(isinstance(n, str) and ENTITY.fullmatch(n) for n in merged["notify"]):
             raise ValueError("notify has something that is not an action or entity.")
-        if not all(isinstance(one, str) and ENTITY.fullmatch(one) for one in merged["speak_when"]):
-            raise ValueError("speak_when has something that is not an entity.")
+        for name in ("speak_when", "silent_when"):
+            if not all(isinstance(one, str) and ENTITY.fullmatch(one) for one in merged[name]):
+                raise ValueError(f"{name} has something that is not an entity.")
         for name in ("quiet_from", "quiet_to"):
             if merged[name] and not CLOCK.fullmatch(merged[name]):
                 raise ValueError(f"{name} is not a time.")

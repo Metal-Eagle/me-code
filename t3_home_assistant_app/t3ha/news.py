@@ -14,7 +14,8 @@ from .settings import Settings
 _LOGGER = logging.getLogger(__name__)
 PHONE = "notify.mobile_app_"
 YES = ("on", "home", "true")
-"""The states with which an entity of ``speak_when`` lets it speak."""
+"""The states with which an entity of ``speak_when`` lets it speak, and one of ``silent_when`` doesn't."""
+NOT_KNOWN = ("", "unknown", "unavailable")
 
 
 def quiet(now: time, start: str, end: str) -> bool:
@@ -34,10 +35,16 @@ class News:
     async def may_speak(self) -> bool:
         if quiet(self._now().time(), self.settings.quiet_from, self.settings.quiet_to):
             return False
+        # When it is not known, silence is the safe side: a notification is sent anyway.
+        if any(state in YES + NOT_KNOWN for state in await self._states(self.settings.silent_when)):
+            return False
         if not self.settings.speak_when:
             return True
-        states = await asyncio.gather(*(self.ha.state(entity) for entity in self.settings.speak_when))
-        return any((state or "").lower() in YES for state in states)
+        return any(state in YES for state in await self._states(self.settings.speak_when))
+
+    async def _states(self, entities: list[str]) -> list[str]:
+        states = await asyncio.gather(*(self.ha.state(entity) for entity in entities))
+        return [(state or "").lower() for state in states]
 
     async def tell(
         self, title: str, text: str, satellite: str | None = None, buttons: dict[str, Any] | None = None
