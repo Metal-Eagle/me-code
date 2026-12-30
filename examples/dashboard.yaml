@@ -1,0 +1,104 @@
+# A dashboard for me-code, with only Home Assistant's own cards.
+#
+# 1. In the app's settings, turn on "Entities and events in Home Assistant".
+# 2. In Home Assistant, go to Settings > Dashboards > Add dashboard, and choose a new, empty one.
+# 3. Open it, press the pencil, then the three dots > Raw configuration editor, and paste all of this.
+#
+# The button to T3 Code goes to the app as you install it from GitHub. Did you put it in /addons yourself? Then change
+# f5983120_me_code to local_me_code.
+views:
+  - title: me-code
+    path: me-code
+    icon: mdi:code-tags
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Right now
+            icon: mdi:robot
+          - type: tile
+            entity: sensor.me_code_running
+            name: Running
+            color: blue
+          - type: tile
+            entity: sensor.me_code_waiting
+            name: Waiting for you
+            color: orange
+          - type: markdown
+            grid_options:
+              columns: full
+            content: |
+              {% set waiting = state_attr('sensor.me_code_waiting', 'threads') or [] %}
+              {% set running = state_attr('sensor.me_code_running', 'threads') or [] %}
+              {% if states('sensor.me_code_running') in ['unknown', 'unavailable'] %}
+              The app can't see your threads now.
+              {% elif not waiting and not running %}
+              Nothing is running, and nothing is waiting for you.
+              {% endif %}
+              {% if waiting %}
+              **Waiting for you**
+              {%- for title in waiting %}
+              - {{ title }}
+              {%- endfor %}
+              {% endif %}
+              {% if running %}
+
+              **Running**
+              {%- for title in running %}
+              - {{ title }}
+              {%- endfor %}
+              {% endif %}
+          - type: button
+            name: Open T3 Code
+            show_icon: false
+            grid_options:
+              columns: full
+              rows: 1
+            tap_action:
+              action: navigate
+              navigation_path: /f5983120_me_code
+      - type: grid
+        cards:
+          - type: heading
+            heading: Last result
+            icon: mdi:flag-checkered
+          - type: markdown
+            grid_options:
+              columns: full
+            content: |
+              {% set last = 'sensor.me_code_last_result' %}
+              {% set ended = state_attr(last, 'ended') %}
+              {% if ended %}
+              **{{ state_attr(last, 'title') }}**
+
+              {{ {'completed': 'Done', 'failed': 'Failed', 'lost': 'Lost', 'interrupted': 'Stopped', 'cancelled': 'Stopped'}.get(states(last), states(last)) }}, {{ time_since(as_datetime(ended)) }} ago
+
+              {{ (state_attr(last, 'text') or '') | truncate(600) }}
+              {% else %}
+              No thread has ended yet.
+              {% endif %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Last 24 hours
+            icon: mdi:chart-line
+          - type: history-graph
+            hours_to_show: 24
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.me_code_running
+                name: Running
+              - entity: sensor.me_code_waiting
+                name: Waiting for you
+          - type: history-graph
+            hours_to_show: 24
+            grid_options:
+              columns: full
+            entities:
+              - entity: binary_sensor.me_code_needs_you
+                name: Needs you
+              - entity: sensor.me_code_last_result
+                name: Last result

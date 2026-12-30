@@ -15,6 +15,8 @@ the machine where you already have T3 Code, or install an agent in the app and l
 
 <img src="art/phone.png" width="260" alt="T3 Code's settings on a phone, with me-code on top of the menu">
 
+![The example dashboard: what is running, what waits for you and how the last one went](art/dashboard.png)
+
 ## What you can do with it
 
 - **T3 Code in the sidebar.** You connect your machine once, and then you have your projects and threads in every browser
@@ -23,7 +25,8 @@ the machine where you already have T3 Code, or install an agent in the app and l
   on in the background and you hear how it went.
 - **Answer questions from your agents**, out loud or with buttons on your phone.
 - **Ask "What did I miss?"** and you hear what is done, what failed and what is waiting for you.
-- **Use it in dashboards and automations**, with entities, events and an action to start a task.
+- **Use it in dashboards and automations**, with entities and events you can turn on. There is an
+  [example dashboard](examples/dashboard.yaml).
 - **Let agents control your home**, but only what you expose to voice assistants. This is off until you turn it on.
 - **Keep it quiet** at night, or while something is on, like a helper you switch yourself.
 

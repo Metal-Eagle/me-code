@@ -126,7 +126,10 @@ triggers:
       status: failed
 ```
 
-They are about all your threads when your machine is connected with **Show projects and threads** on, else about voice
+There is an [example dashboard](https://github.com/Metal-Eagle/me-code/blob/main/examples/dashboard.yaml) you can paste. It
+only uses Home Assistant's own cards.
+
+The entities are about all your threads when your machine is connected with **Show projects and threads** on, else about voice
 tasks. They are looked at every 15 seconds.
 
 To start a task from an automation, say it to the app's voice assistant:

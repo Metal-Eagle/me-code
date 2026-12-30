@@ -1,9 +1,11 @@
 """What agents are doing, as entities and events, and "What did I miss?"."""
 
+import re
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
-from mecode.board import Board
+from mecode.board import ENTITIES, Board
 from mecode.settings import Store
 
 NOW = datetime(2026, 1, 5, 9, 0).astimezone()
@@ -121,3 +123,8 @@ async def test_what_did_i_miss_keeps_own_threads_private(board, machine, tasks):
     told = await board.missed("en")
     assert "fix the clock" in told
     assert "Secret" not in told
+
+
+def test_example_dashboard_uses_the_entities_there_are():
+    text = (Path(__file__).parents[1] / "examples/dashboard.yaml").read_text()
+    assert set(re.findall(r"\b(?:binary_)?sensor\.\w+", text)) == set(ENTITIES)
