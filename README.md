@@ -1,4 +1,4 @@
-# T3 Home Assistant App
+# me-code
 
 **Powered by T3**
 
@@ -13,7 +13,7 @@ the machine where you already have T3 Code, or install an agent in the app and l
 
 ![The app's own settings: connect a machine, and choose what voice may do](art/settings.png)
 
-<img src="art/phone.png" width="260" alt="T3 Code on a phone, with the button of the app">
+<img src="art/phone.png" width="260" alt="T3 Code's settings on a phone, with me-code on top of the menu">
 
 ## What you can do with it
 
@@ -50,10 +50,10 @@ Assistant.
 
 1. Press the button. Or go to **Settings > Apps > Install app**, open **Repositories** in the menu and add
    `https://github.com/Metal-Eagle/t3-home-assistant-app`.
-2. Install **T3 Home Assistant App**, start it and open **T3 Code** in the sidebar.
+2. Install **me-code**, start it and open **T3 Code** in the sidebar.
 3. T3 Code asks to set up agents. Choose **Start without an agent**. You can add one later.
-4. Run `t3 pair` on your other machine, and paste the link you get in the app's own settings: the button
-   with the house in the corner.
+4. Run `t3 pair` on your other machine, and paste the link you get in the app's own settings. Those are
+   under **me-code**, on top of the menu of T3 Code's settings.
 
 That's it for the sidebar. How to set up voice and the rest is in the
 [documentation](t3_home_assistant_app/DOCS.md#set-up).

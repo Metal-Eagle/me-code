@@ -2,13 +2,13 @@
   "config": {
     "step": {
       "hassio_confirm": {
-        "title": "T3 Home Assistant App",
+        "title": "me-code",
         "description": "T3 Code toevoegen, van de app {addon}?"
       }
     },
     "abort": {
       "already_configured": "T3 Code is al toegevoegd.",
-      "from_app": "Zet het apparaat aan in de instellingen van T3 Home Assistant App. Home Assistant vindt het dan vanzelf."
+      "from_app": "Zet het apparaat aan in de instellingen van me-code. Home Assistant vindt het dan vanzelf."
     }
   },
   "entity": {
@@ -55,7 +55,7 @@
   },
   "exceptions": {
     "away": {
-      "message": "T3 Home Assistant App draait niet."
+      "message": "me-code draait niet."
     },
     "refused": {
       "message": "{reason}"

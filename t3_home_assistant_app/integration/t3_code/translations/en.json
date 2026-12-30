@@ -2,13 +2,13 @@
   "config": {
     "step": {
       "hassio_confirm": {
-        "title": "T3 Home Assistant App",
+        "title": "me-code",
         "description": "Add T3 Code, from the app {addon}?"
       }
     },
     "abort": {
       "already_configured": "T3 Code is already added.",
-      "from_app": "Turn on the device in the settings of T3 Home Assistant App. Home Assistant then finds it by itself."
+      "from_app": "Turn on the device in the settings of me-code. Home Assistant then finds it by itself."
     }
   },
   "entity": {
@@ -55,7 +55,7 @@
   },
   "exceptions": {
     "away": {
-      "message": "T3 Home Assistant App is not running."
+      "message": "me-code is not running."
     },
     "refused": {
       "message": "{reason}"

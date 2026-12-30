@@ -1,4 +1,4 @@
-"""The connection to T3 Home Assistant App. The app tells what changes at once."""
+"""The connection to me-code. The app tells what changes at once."""
 
 from __future__ import annotations
 

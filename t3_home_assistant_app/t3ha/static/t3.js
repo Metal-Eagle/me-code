@@ -1,6 +1,6 @@
 // Put in T3 Code's own page by proxy.py, and runs before anything of T3 Code itself. T3 Code thinks it is at "/",
-// while its files and requests are really under BASE. This makes up for that, and adds the machines the app is connected
-// to. It adds nothing to see: the app's own button and settings are in the page around this one, see shell.js.
+// while its files and requests are really under BASE. This makes up for that, adds the machines the app is connected to,
+// and puts me-code on top of the menu of T3 Code's settings. Its settings themselves are in the page around this one.
 //
 // It leans on how T3 Code is built inside. After a new T3 Code, look here first when something in its page is broken.
 (() => {
@@ -200,7 +200,103 @@
     };
   }
 
+  // ----------------------------------------------------- me-code in the menu
+
+  // On top of the menu of T3 Code's settings, with its own logo and a line under it: it is not a setting of T3 Code.
+  // When that menu looks different one day, the page around this one shows a bar instead: see menuFound in shell.js.
+
+  /** What shell.js gives. Not there when this page is opened on its own. */
+  const app = (() => {
+    try {
+      return window.parent.meCode;
+    } catch {
+      return undefined;
+    }
+  })();
+  const SECTION = "[data-settings-section]";
+  /** How long T3 Code may take to draw its menu. */
+  const MENU_TIMEOUT = 5000;
+
+  /** A copy of one of T3 Code's own items, so it fits in the menu. Null when that has no button with an icon. */
+  function makeMenuItem(original) {
+    const item = original?.closest("li")?.cloneNode(true);
+    const button = item?.querySelector("button");
+    const icon = button?.querySelector("svg");
+    if (!icon) return null;
+    for (const element of [item, ...item.querySelectorAll("[id]")]) element.removeAttribute("id");
+    button.removeAttribute("data-settings-section");
+    button.removeAttribute("aria-current");
+    button.dataset.meCode = "";
+    button.dataset.active = "false";
+    button.setAttribute("aria-label", "me-code settings");
+    button.title = "me-code settings";
+    const texts = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      if (!texts.currentNode.data.trim()) continue;
+      texts.currentNode.data = "me-code";
+      texts.currentNode.parentElement.style.cssText = "font-weight:600;color:var(--foreground)";
+      break;
+    }
+    const logo = document.createElement("span");
+    logo.style.cssText =
+      "display:grid;flex:none;place-items:center;width:24px;height:24px;margin-inline:-4px;background:#14161f;border-radius:7px";
+    logo.innerHTML = app.logo;
+    logo.firstElementChild.style.cssText = "width:18px;height:18px;opacity:1";
+    icon.replaceWith(logo);
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      app.openSettings();
+    });
+    return item;
+  }
+
+  function makeLine() {
+    const line = document.createElement("li");
+    line.setAttribute("role", "separator");
+    line.style.cssText = "flex:none;height:2px;margin:6px 4px 8px;background:#ff8000;border-radius:1px;list-style:none";
+    return line;
+  }
+
+  /** Whether me-code is in the menu, now or already. */
+  function addToMenu() {
+    const nav = document.querySelector('nav[data-workspace-area="settings-nav"]');
+    if (!nav) return false;
+    if (nav.querySelector("[data-me-code]")) return true;
+    const first = nav.querySelector(SECTION);
+    const item = makeMenuItem(first);
+    if (!item) return false;
+    first.closest("li").before(item, makeLine());
+    return true;
+  }
+
+  /** T3 Code draws its settings whenever they are opened, so keep looking for the menu. */
+  function watchForMenu() {
+    const inSettings = () => real.pathname.startsWith("/settings");
+    let giveUp = 0;
+    let looking = false;
+
+    const look = () => {
+      looking = false;
+      if (addToMenu()) {
+        clearTimeout(giveUp);
+        giveUp = 0;
+        app.menuFound(true);
+      } else if (inSettings() && !giveUp) {
+        giveUp = setTimeout(() => {
+          giveUp = 0;
+          if (!addToMenu() && inSettings()) app.menuFound(false);
+        }, MENU_TIMEOUT);
+      }
+    };
+    new MutationObserver(() => {
+      if (looking) return;
+      looking = true;
+      setTimeout(look, 0);
+    }).observe(document, { childList: true, subtree: true });
+  }
+
   fixRequests();
   fixElements();
   addMachines();
+  if (app) watchForMenu();
 })();

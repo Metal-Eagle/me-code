@@ -66,6 +66,14 @@ def is_missing(answer):
     return answer.status >= 400 or (is_page and answer.request.resource_type != "document")
 
 
+def open_and_close(page, button):
+    button.click()
+    settings = page.frame_locator("#settings-page")
+    expect(settings.locator("#address"), "the app's settings do not open").to_be_attached()
+    settings.locator("#close").click()
+    expect(page.locator("#settings-page"), "the app's settings do not close").to_have_count(0)
+
+
 def test_page_and_settings_work(app, page):
     errors, missing, heard = [], [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -79,14 +87,18 @@ def test_page_and_settings_work(app, page):
     code.get_by_role("button", name=re.compile("^settings$", re.I)).first.click(timeout=15_000)
     own = code.locator("nav[data-workspace-area='settings-nav']")
     expect(own, "T3 Code's own settings do not open").to_be_visible(timeout=15_000)
-    expect(own.get_by_text("Home Assistant"), "the app put something in T3 Code's settings").to_have_count(0)
-    page.keyboard.press("Escape")
+    ours = own.locator("[data-me-code]")
+    expect(ours, "me-code is not in the menu of T3 Code's settings").to_be_visible(timeout=15_000)
+    open_and_close(page, ours)
 
-    page.locator("#open-settings").click()
-    settings = page.frame_locator("#settings-page")
-    expect(settings.locator("#address"), "the app's settings do not open").to_be_attached()
-    settings.locator("#close").click()
-    expect(page.locator("#settings-page"), "the app's settings do not close").to_have_count(0)
+    page.set_viewport_size({"width": 390, "height": 760})
+    expect(ours, "no way to the app's settings on a phone").to_be_visible()
+    open_and_close(page, ours)
+    expect(page.locator("#settings-bar"), "the bar shows, so the menu was not found").to_be_hidden()
+
+    page.set_viewport_size({"width": 1300, "height": 850})
+    page.goto(ADDRESS)
+    open_and_close(page, page.locator("#open-settings"))
 
     assert heard, "T3 Code's page never heard from its server"
     assert not missing, "the page asked for something that is not there"

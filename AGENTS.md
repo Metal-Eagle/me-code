@@ -1,4 +1,4 @@
-# The code of T3 Home Assistant App
+# How me-code is made
 
 A Home Assistant app (add-on). It runs T3 Code's own server and shows its page in the sidebar, and it gives what
 someone says to T3 Code on the user's own machine. What it does for the user is in
@@ -68,11 +68,12 @@ sidebar (browser) ─> Home Assistant ─> web.py ─> proxy.py ─────�
   page breaks after an update of T3 Code, start there. [tests_browser](tests_browser/README.md) checks it with a real T3 Code, and the app only takes versions that pass.
 - **Changed anything in `integration/`?** Raise `version` in its `manifest.json`, or Home Assistant goes on with the old one.
   The user then has to restart Home Assistant once.
-- **Names**: T3 asked for own branding with "powered by T3" next to it, so no T3 logo anywhere, and "T3 Code" only for T3
+- **Names**: the app is me-code, in lower case. Its slug, its image, this repository and the integration (`t3_code`) still have
+  older names: changing those makes it another app in Home Assistant. T3 asked for own branding with "powered by T3" next to it, so no T3 logo anywhere, and "T3 Code" only for T3
   Code itself. Their policy also wants a clear line that this is unofficial: keep it in the readmes, the documentation and
   the settings. The device is "T3 Code", because it shows that machine and Home Assistant names the entities after it.
-- **Nothing of the app shows inside T3 Code's page or looks like it.** T3 asks for that, to avoid confusion. The button and
-  the settings are in the page around it (`shell.js`), with their own colours.
+- **me-code in T3 Code's page** is one item on top of the menu of its settings (`t3.js`), with the app's logo and a line under
+  it, so nobody takes it for a setting of T3 Code. The settings themselves are in the page around it (`shell.js`).
 - **Stopping has to be quick.** Home Assistant kills the app after 30 seconds. A backup does not stop it, but only pauses T3 Code
   (`backup.py`).
 - **Who gets in** is checked in `web.py` (`guard`), `voice.py` (`ALLOWED`), `bridge.py` and `home.py` (a key). Agents reach

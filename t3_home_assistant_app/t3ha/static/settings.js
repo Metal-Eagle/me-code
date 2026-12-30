@@ -385,7 +385,7 @@ $("machine-id").addEventListener("change", ({ target }) => {
 $("unlink").addEventListener("click", ({ target }) => {
   const sure = confirm(
     "Remove the link? Tasks that are running go on there, but you get no news about them here.\n\n" +
-      "To end the sign-in there too, remove “T3 Home Assistant App” on that machine, in T3 Code under " +
+      "To end the sign-in there too, remove “me-code” on that machine, in T3 Code under " +
       "Settings > Sharing & access.",
   );
   if (!sure) return;

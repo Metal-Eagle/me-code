@@ -3,14 +3,18 @@
   --bg: #fcfcfc;
   --ink: #262626;
   --soft: #6b6b6b;
-  --line: #e5e5e5;
+  --bar: #f1f1f1;
+  --bar-on: #e8e8e8;
+  --accent: #c25700;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #000;
     --ink: #f5f5f5;
     --soft: #a1a1a1;
-    --line: #222;
+    --bar: #161616;
+    --bar-on: #222;
+    --accent: #ff8000;
   }
 }
 [hidden] {
@@ -43,7 +47,60 @@ iframe {
   height: 100%;
   background: var(--bg);
 }
-/* In the corner that T3 Code leaves free. On a small screen its message box is there, so then it goes under the top bar. */
+/* On top, while there is no menu of T3 Code to put me-code in. */
+#settings-bar {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 16px;
+  background: var(--bar);
+  color: var(--ink);
+  border: 0;
+  border-bottom: 2px solid var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#settings-bar:is(:hover, :focus-visible) {
+  background: var(--bar-on);
+}
+#settings-bar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: #14161f;
+  border-radius: 11px;
+}
+.tile svg {
+  width: 29px;
+}
+.words {
+  flex: 1;
+}
+.words > * {
+  display: block;
+}
+.words small {
+  color: var(--soft);
+  font-size: 13px;
+}
+.arrow {
+  flex: none;
+  width: 20px;
+  fill: none;
+  stroke: var(--soft);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* In the corner that T3 Code leaves free. A small screen has no free corner: there it's only the menu. */
 #open-settings {
   position: fixed;
   right: 16px;
@@ -74,9 +131,7 @@ iframe {
 }
 @media (max-width: 900px) {
   #open-settings {
-    top: 60px;
-    right: 8px;
-    bottom: auto;
+    display: none;
   }
 }
 #waiting {

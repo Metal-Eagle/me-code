@@ -1,4 +1,4 @@
-# T3 Home Assistant App
+# me-code
 
 Powered by T3. An unofficial project, not made by T3 Tools, Inc.
 
@@ -27,12 +27,12 @@ do, or else "I'm on it", and later how it went.
 
 1. Start the app and open its page, **T3 Code** in the sidebar. The first start downloads T3 Code.
    When it asks to set up agents, choose **Start without an agent**: yours are on your own machine.
-2. Run `t3 pair` on your T3 Code machine. Open the settings of the app, with the button with the house in the corner, and paste
+2. Run `t3 pair` on your T3 Code machine. Open T3 Code's settings, press **me-code** on top of the menu, and paste
    the link it shows, or fill in the address and the code. Use an address Home Assistant can reach, not `localhost`.
    You do this once, for all your browsers and phones.
 3. Choose a **Default project** there: that is where a task you give by voice starts. Then try a sentence.
-4. Go to **Settings > Devices & services**. Add the *Wyoming Protocol* integration Home Assistant found: "T3 Home Assistant App".
-5. Go to **Settings > Voice assistants**, add an assistant and choose "T3 Home Assistant App" as its conversation agent.
+4. Go to **Settings > Devices & services**. Add the *Wyoming Protocol* integration Home Assistant found: "me-code".
+5. Go to **Settings > Voice assistants**, add an assistant and choose "me-code" as its conversation agent.
    Turn off *Prefer handling commands locally* if everything has to go to T3 Code.
 6. Give the assistant its own wake word in the settings of your voice satellite, if it can have a second one.
 
@@ -106,7 +106,7 @@ tasks you gave by voice.
 1. Turn on **T3 Code as a device** in the app's settings. The app copies its integration to
    `custom_components/t3_code`.
 2. Choose **Restart…** there. Home Assistant only finds new integrations when it starts.
-3. Open **Settings > Devices & services** in Home Assistant. T3 Home Assistant App is there as discovered: choose **Add**.
+3. Open **Settings > Devices & services** in Home Assistant. me-code is there as discovered: choose **Add**.
 
 You get a device with the entities below, a button **Stop the last task**, and the action `t3_code.start_task`. The
 sidebar gets the icon of the app, a house, unless you chose another; you can use `t3:house` on dashboards too. When an update of
@@ -202,7 +202,7 @@ must be connected with **Show projects and threads** on.
 ## Remove the link
 
 Choose **Remove** in the app's settings. That ends the link on both sides. The sign-in that shows projects and threads you
-end on your machine: remove "T3 Home Assistant App" under T3 Code's sharing and access settings. From your machine,
+end on your machine: remove "me-code" under T3 Code's sharing and access settings. From your machine,
 you can end it under T3 Code's sharing and access settings: the entry is called "T3 Code" with the app's host name.
 A link also ends after 30 days without use; the app uses it every day.
 

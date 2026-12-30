@@ -1,4 +1,4 @@
-"""T3 Code, as a device. T3 Home Assistant App puts this here and gives it what it knows."""
+"""T3 Code, as a device. me-code puts this here and gives it what it knows."""
 
 from __future__ import annotations
 

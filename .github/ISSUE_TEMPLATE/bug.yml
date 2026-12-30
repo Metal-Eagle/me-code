@@ -17,7 +17,7 @@ body:
     id: app
     attributes:
       label: Version of this app
-      description: At the top of the app's settings, behind the button with the house in the corner.
+      description: At the top of the app's settings, under me-code in the menu of T3 Code's settings.
     validations:
       required: true
   - type: input

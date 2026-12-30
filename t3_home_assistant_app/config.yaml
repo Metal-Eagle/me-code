@@ -1,5 +1,5 @@
-name: T3 Home Assistant App
-version: 0.11.2
+name: me-code
+version: 0.12.0
 slug: t3_home_assistant_app
 description: Powered by T3. T3 Code in Home Assistant, and tasks for your own machine by voice
 url: https://github.com/Metal-Eagle/t3-home-assistant-app

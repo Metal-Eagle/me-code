@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+- The app has a new name: **me-code**, powered by T3. Everything you set up stays as it is. A machine you linked before still
+  shows the old name, T3 Home Assistant App, in its list.
+- The app's settings are under **me-code**, on top of the menu of T3 Code's settings. On a phone the button in the corner
+  is gone, because it was in the way. On a bigger screen you can use both.
+
 ## 0.11.2
 
 - The app's settings are no longer in T3 Code's settings menu. Open them with the button with the
