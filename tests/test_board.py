@@ -3,8 +3,8 @@
 from datetime import datetime, timedelta
 
 import pytest
-from t3ha.board import Board
-from t3ha.settings import Store
+from mecode.board import Board
+from mecode.settings import Store
 
 NOW = datetime(2026, 1, 5, 9, 0).astimezone()
 DAY = 86400
@@ -67,13 +67,13 @@ async def test_entities_show_what_runs_and_waits(board, ha, machine):
     machine.add("Subagent", "running", parentThreadId="Roof")
     await board.poll()
     assert ha.states == {
-        "sensor.t3_code_running": "1",
-        "sensor.t3_code_waiting": "1",
-        "binary_sensor.t3_code_needs_you": "on",
-        "sensor.t3_code_last_result": "unknown",
+        "sensor.me_code_running": "1",
+        "sensor.me_code_waiting": "1",
+        "binary_sensor.me_code_needs_you": "on",
+        "sensor.me_code_last_result": "unknown",
     }
-    assert ha.attributes["sensor.t3_code_running"]["threads"] == ["Roof"]
-    assert ha.attributes["sensor.t3_code_waiting"]["threads"] == ["Door"]
+    assert ha.attributes["sensor.me_code_running"]["threads"] == ["Roof"]
+    assert ha.attributes["sensor.me_code_waiting"]["threads"] == ["Door"]
 
 
 async def test_events_only_for_what_changed(board, ha, machine):
@@ -85,26 +85,18 @@ async def test_events_only_for_what_changed(board, ha, machine):
     machine.add("Wall", "waiting", waitingForInput=True)
     await board.poll()
     assert ha.fired == [
-        ("t3_code_finished", {"title": "Roof", "status": "completed", "text": "Fixed it.", "thread_id": "Roof"}),
-        ("t3_code_needs_you", {"title": "Wall", "thread_id": "Wall"}),
+        ("me_code_finished", {"title": "Roof", "status": "completed", "text": "Fixed it.", "thread_id": "Roof"}),
+        ("me_code_needs_you", {"title": "Wall", "thread_id": "Wall"}),
     ]
 
 
-async def test_the_integration_takes_over_the_entities(board, ha, machine):
-    """Both at once would give every entity twice, with other names."""
-    states = []
-
-    async def on_state(state):
-        states.append(state)
-
-    board.on_state = on_state
+async def test_entities_go_away_when_turned_off(board, ha, machine):
     machine.add("Roof", "running")
     await board.poll()
     assert len(ha.states) == 4
-    board.has_device = lambda: True
+    board.settings.change({"entities": False})
     await board.poll()
     assert ha.states == {}
-    assert states[-1] == {"known": True, "running": ["Roof"], "waiting": [], "last": None}
 
 
 async def test_what_did_i_miss(board, machine):

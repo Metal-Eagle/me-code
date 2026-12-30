@@ -2,8 +2,8 @@
 
 import pytest
 from conftest import TEA_AND_MILK, until
-from t3ha.settings import Settings, Store
-from t3ha.tasks import Tasks
+from mecode.settings import Settings, Store
+from mecode.tasks import Tasks
 
 HALL = "assist_satellite.hall"
 

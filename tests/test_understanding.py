@@ -1,7 +1,7 @@
 """What is understood from what was said. English and Dutch."""
 
 import pytest
-from t3ha import understanding
+from mecode import understanding
 
 DRINKS = {"options": [{"label": "Tea"}, {"label": "Green tea"}, {"label": "Water"}]}
 

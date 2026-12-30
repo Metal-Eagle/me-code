@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>me-code settings</title>
+  <link rel="stylesheet" href="static/settings.css">
+</head>
+<body>
+  <header>
+    <h1>me-code <span>powered by T3</span></h1>
+    <span id="saved" role="status"></span>
+    <button type="button" id="close" class="icon" aria-label="Close settings" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </header>
+  <main>
+    <p id="about">
+      <span>The settings of this unofficial app, not made by T3 Tools. T3 Code has its own settings.</span>
+      <span id="app-version"></span>
+    </p>
+    <p id="status" class="note" role="status" hidden></p>
+    <p id="problem" class="note problem" role="alert" hidden></p>
+
+    <section>
+      <h2>Machine</h2>
+      <div class="card">
+        <div id="linked" class="row" hidden>
+          <span class="what">
+            <span class="name" id="machine"></span>
+            <span class="hint" id="link-detail"></span>
+          </span>
+          <span class="actions">
+            <button type="button" id="relink">Change…</button>
+            <button type="button" id="unlink" class="danger">Remove</button>
+          </span>
+        </div>
+        <label class="row" id="machine-choice" hidden>
+          <span class="what">
+            <span class="name">Machine for voice</span>
+            <span class="hint">More than one machine is linked. This one gets what you say.</span>
+          </span>
+          <span class="select"><select id="machine-id"><option value="">Choose one</option></select></span>
+        </label>
+        <form id="link">
+          <p class="row hint" id="link-help">
+            <span>
+              <span id="link-help-start">Run</span> <code>t3 pair</code> on the machine where your agents work. Paste
+              the link it shows, or fill in the address and the code. You do this once.
+            </span>
+          </p>
+          <label class="row">
+            <span class="what">
+              <span class="name">Address or pairing link</span>
+              <span class="hint">An address Home Assistant can reach.</span>
+            </span>
+            <input id="address" autocomplete="off" spellcheck="false" placeholder="192.168.1.50:3773" required>
+          </label>
+          <label class="row">
+            <span class="what">
+              <span class="name">Pairing code</span>
+              <span class="hint">Not needed with a pairing link.</span>
+            </span>
+            <input id="code" type="password" autocomplete="off">
+          </label>
+          <label class="row">
+            <span class="what">
+              <span class="name">Show projects and threads</span>
+              <span class="hint">
+                In T3 Code here, in every browser. Every Home Assistant administrator can then do everything on that
+                machine that T3 Code can.
+              </span>
+            </span>
+            <input id="show" type="checkbox" role="switch" checked>
+          </label>
+          <label class="row">
+            <span class="what">
+              <span class="name">Access for voice</span>
+              <span class="hint">What a task you give by voice may do there.</span>
+            </span>
+            <span class="select">
+              <select id="access">
+                <option value="auto" selected>Auto: asks before risky actions</option>
+                <option value="auto-accept-edits">Edit files, ask before commands</option>
+                <option value="approval-required">Ask before every change</option>
+                <option value="full-access">Full access: never asks</option>
+              </select>
+            </span>
+          </label>
+          <p id="full-warning" class="row problem" hidden>
+            Anyone your voice assistant can hear, a TV included, can then run commands on that machine without a check.
+          </p>
+          <div class="row end"><button class="primary">Connect</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section id="tasks-section" hidden>
+      <h2>Voice tasks</h2>
+      <div class="card">
+        <label class="row">
+          <span class="what">
+            <span class="name">Default project</span>
+            <span class="hint">
+              Where a task you give by voice starts. Say “In garden app, …” to use another one once.
+            </span>
+          </span>
+          <span class="select"><select id="project"><option value="">None: a new empty folder</option></select></span>
+        </label>
+        <label class="row">
+          <span class="what"><span class="name">Model</span></span>
+          <span class="select"><select id="model"><option value="">Automatic</option></select></span>
+        </label>
+        <label class="row">
+          <span class="what"><span class="name">Effort</span></span>
+          <span class="select"><select id="effort"><option value="">Default</option></select></span>
+        </label>
+        <label class="row">
+          <span class="what">
+            <span class="name">Reply within</span>
+            <span class="hint">
+              Seconds. When there is no answer yet, it says what it is going to do, and tells you when it's done.
+            </span>
+          </span>
+          <input id="reply_seconds" type="number" min="3" max="50">
+        </label>
+        <form id="try" class="row">
+          <label class="what" for="say">
+            <span class="name">Try it</span>
+            <span class="hint">Type what you would say.</span>
+          </label>
+          <span class="actions">
+            <input id="say" autocomplete="off" placeholder="What is the capital of France?" required>
+            <button>Send</button>
+          </span>
+        </form>
+        <p id="answer" class="row" role="status"></p>
+      </div>
+    </section>
+
+    <section id="recent" hidden>
+      <h2>Recent tasks</h2>
+      <ul id="tasks" class="card"></ul>
+    </section>
+
+    <section id="questions-section" hidden>
+      <h2>Questions from agents</h2>
+      <div class="card">
+        <p id="questions-problem" class="row problem" role="alert" hidden></p>
+        <label class="row">
+          <span class="what">
+            <span class="name">Ask questions from my threads aloud</span>
+            <span class="hint">
+              When an agent in one of the projects below has a question, it is asked aloud, and your answer goes to T3
+              Code. It first asks if now is a good time. Anyone your satellite can hear can answer. Approvals are never
+              given by voice.
+            </span>
+          </span>
+          <input id="ask_aloud" type="checkbox" role="switch">
+        </label>
+        <label class="row">
+          <span class="what">
+            <span class="name">Send them to my phone</span>
+            <span class="hint">
+              With the options as buttons. Choose your phone below, at “Also send to”. Whoever holds that phone can
+              answer. Questions about voice tasks are always sent.
+            </span>
+          </span>
+          <input id="ask_phone" type="checkbox" role="switch">
+        </label>
+        <label class="row">
+          <span class="what">
+            <span class="name">Satellite</span>
+            <span class="hint">
+              Where they are asked. A question about a voice task is asked where you gave that task.
+            </span>
+          </span>
+          <span class="select"><select id="ask_satellite"><option value="">Choose one</option></select></span>
+        </label>
+        <label class="row">
+          <span class="what">
+            <span class="name">Ask again after</span>
+            <span class="hint">Minutes, when you say no or nothing. “Ask me in an hour” sets another time once.</span>
+          </span>
+          <input id="ask_again" type="number" min="1" max="1440">
+        </label>
+        <label class="row">
+          <span class="what">
+            <span class="name">Projects</span>
+            <span class="hint">Only questions from these are asked or sent.</span>
+          </span>
+          <span class="select"><select id="ask_projects" multiple data-none="None"></select></span>
+        </label>
+        <details class="row">
+          <summary><span class="name">Instruction for your agents</span></summary>
+          <p class="hint">
+            Voice tasks get this by themselves. For your own threads, put it in the instructions your agents read, such
+            as CLAUDE.md or AGENTS.md.
+          </p>
+          <p id="instruction">
+            Your questions may be read aloud. Ask with your question tool. Keep each question to one short sentence,
+            with two to four short options, and include what the user needs to know to answer without a screen. Don't
+            ask whether you may ask a question: the app does that. Wait for the answer, and don't choose for the user if
+            it takes long.
+          </p>
+        </details>
+      </div>
+    </section>
+
+    <section id="agents-section" hidden>
+      <h2>What agents are doing</h2>
+      <div class="card">
+        <label class="row">
+          <span class="what">
+            <span class="name">Entities and events in Home Assistant</span>
+            <span class="hint">
+              For dashboards and automations: how many threads are running or waiting for you, and the last result.
+              Everyone who uses this Home Assistant can then see the titles of your threads.
+            </span>
+          </span>
+          <input id="entities" type="checkbox" role="switch">
+        </label>
+        <label class="row">
+          <span class="what">
+            <span class="name">“What did I miss?” about all my threads</span>
+            <span class="hint">
+              Off, it only tells about tasks given by voice. On, anyone your satellite can hear can ask about all of
+              them.
+            </span>
+          </span>
+          <input id="summary" type="checkbox" role="switch">
+        </label>
+      </div>
+    </section>
+
+    <section id="control-section" hidden>
+      <h2>Control of your home</h2>
+      <div class="card">
+        <p id="control-problem" class="row problem" role="alert" hidden></p>
+        <label class="row">
+          <span class="what">
+            <span class="name">Let agents control my home</span>
+            <span class="hint">
+              For every agent on your machine, not only voice tasks. They can see and use only what you expose to voice
+              assistants, under Settings &gt; Voice assistants &gt; Expose. That can include locks and covers, so look
+              at that list first.
+            </span>
+          </span>
+          <input id="control" type="checkbox" role="switch">
+        </label>
+        <label class="row">
+          <span class="what">
+            <span class="name">Home Assistant's address</span>
+            <span class="hint">Only when your machine can't find it by itself.</span>
+          </span>
+          <input id="control_address" autocomplete="off" spellcheck="false" placeholder="Automatic">
+        </label>
+      </div>
+    </section>
+
+    <section>
+      <h2>News about tasks</h2>
+      <div class="card">
+        <label class="row">
+          <span class="what">
+            <span class="name">Speaker</span>
+            <span class="hint">Used when the satellite you asked can't speak the news.</span>
+          </span>
+          <span class="select"><select id="speaker"><option value="">None</option></select></span>
+        </label>
+        <label class="row">
+          <span class="what">
+            <span class="name">Voice</span>
+            <span class="hint">For that speaker.</span>
+          </span>
+          <span class="select"><select id="tts"><option value="">None</option></select></span>
+        </label>
+        <label class="row">
+          <span class="what">
+            <span class="name">Only speak when</span>
+            <span class="hint">One of these is on, true or home. With none chosen, it always speaks.</span>
+          </span>
+          <span class="select"><select id="speak_when" multiple data-none="Always"></select></span>
+        </label>
+        <label class="row">
+          <span class="what">
+            <span class="name">Don't speak when</span>
+            <span class="hint">Silent while one of these is on, true or home, whatever is chosen above.</span>
+          </span>
+          <span class="select"><select id="silent_when" multiple data-none="Never"></select></span>
+        </label>
+        <div class="row">
+          <span class="what">
+            <span class="name">Quiet time</span>
+            <span class="hint">Nothing is spoken then.</span>
+          </span>
+          <span class="actions">
+            <input id="quiet_from" type="time" aria-label="Quiet from">
+            <span aria-hidden="true">–</span>
+            <input id="quiet_to" type="time" aria-label="Quiet until">
+          </span>
+        </div>
+        <label class="row">
+          <span class="what">
+            <span class="name">Also send to</span>
+            <span class="hint">With none chosen, news shows in Home Assistant's own notifications.</span>
+          </span>
+          <span class="select"><select id="notify" multiple data-none="None"></select></span>
+        </label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Agents in this app</h2>
+      <div class="card">
+        <p class="row hint">
+          <span>
+            For threads that run here, in Home Assistant, and not on your own machine. Voice tasks don't use these. After
+            installing, turn the agent on and sign in, in T3 Code under Settings &gt; Providers. When it is not listed
+            there, choose Add provider. Grok Build needs no install. Every Home Assistant administrator can then use them.
+          </span>
+        </p>
+        <div id="agents"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>T3 Code in this app</h2>
+      <div class="card">
+        <div class="row">
+          <span class="what">
+            <span class="name">Version</span>
+            <span class="hint" id="t3-version"></span>
+          </span>
+          <button type="button" id="update" hidden>Update now</button>
+          <button type="button" id="check">Check for updates</button>
+        </div>
+        <div class="row">
+          <span class="what">
+            <span class="name">Last update</span>
+            <span class="hint" id="updated"></span>
+            <span class="hint" id="checked"></span>
+          </span>
+        </div>
+        <label class="row">
+          <span class="what">
+            <span class="name">Releases</span>
+            <span class="hint">Nightly gets changes first, and breaks more often.</span>
+          </span>
+          <span class="select">
+            <select id="channel">
+              <option value="stable">Stable</option>
+              <option value="nightly">Nightly</option>
+              <option value="exact">One exact version</option>
+            </select>
+          </span>
+        </label>
+        <label class="row" id="exact-label" hidden>
+          <span class="what"><span class="name">Exact version</span></span>
+          <input id="exact" autocomplete="off" placeholder="0.1.17">
+        </label>
+        <label class="row">
+          <span class="what">
+            <span class="name">Update by itself</span>
+            <span class="hint">Only when no task is running.</span>
+          </span>
+          <input id="auto_update" type="checkbox" role="switch">
+        </label>
+      </div>
+    </section>
+  </main>
+  <script src="static/common.js"></script>
+  <script src="static/menu.js"></script>
+  <script src="static/settings.js"></script>
+</body>
+</html>

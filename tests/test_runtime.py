@@ -10,9 +10,9 @@ from itertools import pairwise
 import pytest
 from aiohttp import ClientSession, web
 from conftest import until
-from t3ha import runtime
-from t3ha.app import App, read_pairing
-from t3ha.runtime import Runtime, RuntimeProblem, older, scrub
+from mecode import runtime
+from mecode.app import App, read_pairing
+from mecode.runtime import Runtime, RuntimeProblem, older, scrub
 
 # Writes its version in its data, as the real one changes its database. 3.0.0 does not start.
 FAKE = """#!/usr/bin/env python3
@@ -214,7 +214,7 @@ async def test_looks_without_updating_when_that_is_off(host, session, tmp_path, 
 
 async def test_takes_another_channel_at_once(host, session, tmp_path, unused_tcp_port, monkeypatch):
     """And not only when it is time for the next look, up to 12 hours later."""
-    monkeypatch.setattr("t3ha.app.CHECK_EVERY", 0.05)
+    monkeypatch.setattr("mecode.app.CHECK_EVERY", 0.05)
     app = App(tmp_path, session, unused_tcp_port)
 
     async def no_link():

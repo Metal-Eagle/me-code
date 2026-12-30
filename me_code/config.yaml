@@ -1,0 +1,48 @@
+name: me-code
+version: 0.12.0
+slug: me_code
+description: Powered by T3. T3 Code in Home Assistant, and tasks for your own machine by voice
+url: https://github.com/Metal-Eagle/me-code
+# Made by .github/workflows/ci.yaml. Leave this line out to let Home Assistant build the app itself.
+image: ghcr.io/metal-eagle/me-code
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+timeout: 30
+# Speaking, asking and notifying go through Home Assistant's own API.
+homeassistant_api: true
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:code-tags
+panel_title: T3 Code
+panel_admin: true
+# Nothing answers here until the user lets agents control the home. See mecode/home.py.
+ports:
+  10401/tcp: 10401
+# The voice assistant, which Home Assistant finds by itself. Its port is not open to the network.
+discovery:
+  - wyoming
+# T3 Code keeps a database, so it must stand still while it is copied. See mecode/backup.py.
+# Not "cold": Proxmox freezes Home Assistant for each copy it makes, by default every 15 minutes when it replicates,
+# and each would restart the app.
+backup: hot
+backup_pre: python -m mecode.backup pause
+backup_post: python -m mecode.backup resume
+backup_exclude:
+  - "*/runtime"
+  - "*/t3-before-update"
+  # The programs of agents, which can be installed again. Their sign-ins are kept.
+  - "*/home/.cache"
+  - "*/home/.npm"
+  - "*/home/.local/bin"
+  - "*/home/.local/lib"
+  - "*/home/.local/share/claude"
+  - "*/home/.codex/packages"
+  - "*/home/.opencode"
+options:
+  log_level: info
+schema:
+  log_level: list(debug|info|warning|error)
+homeassistant: 2025.10.0

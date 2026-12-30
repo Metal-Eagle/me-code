@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "t3_home_assistant_app"))
+sys.path.insert(0, str(Path(__file__).parent.parent / "me_code"))
 
-from t3ha.asker import Asker  # noqa: E402
-from t3ha.client import ToolProblem  # noqa: E402
-from t3ha.settings import Settings, Store  # noqa: E402
-from t3ha.tasks import Tasks  # noqa: E402
+from mecode.asker import Asker  # noqa: E402
+from mecode.client import ToolProblem  # noqa: E402
+from mecode.settings import Settings, Store  # noqa: E402
+from mecode.tasks import Tasks  # noqa: E402
 
 TEA = [{"id": "drink", "question": "Tea or coffee?", "options": [{"label": "Tea (Recommended)"}, {"label": "Coffee"}]}]
 """A request with one question."""

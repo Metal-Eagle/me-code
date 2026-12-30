@@ -3,10 +3,10 @@
 import aiohttp
 import pytest
 from aiohttp import web
-from t3ha.app import App
-from t3ha.environments import RENEW_AFTER, short
-from t3ha.proxy import MOUNT, rewrite
-from t3ha.web import make_web
+from mecode.app import App
+from mecode.environments import RENEW_AFTER, short
+from mecode.proxy import MOUNT, rewrite
+from mecode.web import make_web
 
 FROM_HA = {"X-Ingress-Path": "/api/hassio_ingress/abc"}
 

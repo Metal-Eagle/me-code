@@ -4,9 +4,9 @@ import time
 
 import pytest
 from conftest import TEA_AND_MILK, look
-from t3ha.asker import Asker
-from t3ha.client import ToolProblem
-from t3ha.questions import buttons
+from mecode.asker import Asker
+from mecode.client import ToolProblem
+from mecode.questions import buttons
 
 HALL = "assist_satellite.hall"
 

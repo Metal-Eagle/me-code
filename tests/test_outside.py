@@ -4,13 +4,13 @@ from datetime import datetime
 
 import pytest
 from aiohttp import ClientSession
-from t3ha import APP_NAME, voice
-from t3ha.app import App
-from t3ha.ha import HomeAssistant
-from t3ha.news import News
-from t3ha.proxy import MOUNT
-from t3ha.settings import Settings, Store, load_settings
-from t3ha.web import make_web
+from mecode import APP_NAME, voice
+from mecode.app import App
+from mecode.ha import HomeAssistant
+from mecode.news import News
+from mecode.proxy import MOUNT
+from mecode.settings import Settings, Store, load_settings
+from mecode.web import make_web
 from wyoming.asr import Transcript
 from wyoming.client import AsyncTcpClient
 from wyoming.handle import Handled

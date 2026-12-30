@@ -4,9 +4,9 @@ import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from t3ha.app import App
-from t3ha.proxy import MOUNT, rewrite
-from t3ha.web import make_web
+from mecode.app import App
+from mecode.proxy import MOUNT, rewrite
+from mecode.web import make_web
 from yarl import URL
 
 PAGE = '<html><head><link href="/favicon.ico"><script src="/assets/a.js"></script></head></html>'

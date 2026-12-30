@@ -3,9 +3,9 @@
 import pytest
 from aiohttp import ClientSession
 from conftest import until
-from t3ha import agents
-from t3ha.agents import Agent, Agents
-from t3ha.runtime import Runtime
+from mecode import agents
+from mecode.agents import Agent, Agents
+from mecode.runtime import Runtime
 
 PUT = "mkdir -p ~/.local/bin && echo x > ~/.local/bin/good"
 

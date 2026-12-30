@@ -41,7 +41,7 @@ jobs:
       - if: steps.look.outputs.todo
         run: |
           uv venv --python 3.13
-          uv pip install -r t3_home_assistant_app/requirements.txt -r tests_browser/requirements.txt
+          uv pip install -r me_code/requirements.txt -r tests_browser/requirements.txt
           .venv/bin/playwright install --with-deps --only-shell chromium
       - name: Test them
         id: test

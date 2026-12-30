@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
-APP = Path(__file__).parent.parent / "t3_home_assistant_app"
+APP = Path(__file__).parent.parent / "me_code"
 WEB, VOICE, T3 = 18099, 18400, 18773
 ADDRESS = f"http://127.0.0.1:{WEB}/"
 
@@ -40,7 +40,7 @@ def wait_until_running(process, seconds=240):
 def app(tmp_path):
     (tmp_path / "settings.json").write_text(json.dumps({"channel": os.environ.get("T3_VERSION", "stable")}))
     ports = ["--web-port", str(WEB), "--voice-port", str(VOICE), "--t3-port", str(T3)]
-    process = subprocess.Popen([sys.executable, "-m", "t3ha", "--data", tmp_path, "--local", *ports], cwd=APP)
+    process = subprocess.Popen([sys.executable, "-m", "mecode", "--data", tmp_path, "--local", *ports], cwd=APP)
     try:
         wait_until_running(process)
         yield

@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  IMAGE: ghcr.io/metal-eagle/t3-home-assistant-app
+  IMAGE: ghcr.io/metal-eagle/me-code
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -16,21 +16,11 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv venv --python 3.13
-      - run: uv pip install -r t3_home_assistant_app/requirements.txt -r requirements-dev.txt
+      - run: uv pip install -r me_code/requirements.txt -r requirements-dev.txt
       - run: .venv/bin/ruff check .
       - run: .venv/bin/ruff format --check .
-      - run: npx --yes prettier@3.6.2 --check "t3_home_assistant_app/t3ha/static/*.{js,css}"
+      - run: npx --yes prettier@3.6.2 --check "me_code/mecode/static/*.{js,css}"
       - run: .venv/bin/python -m pytest
-  integration:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: uv venv --python 3.14
-      - run: uv pip install pytest-homeassistant-custom-component==0.13.375 home-assistant-frontend==20260930.5
-      - run: .venv/bin/python -m pytest -c tests_integration/pytest.ini tests_integration
   secrets:
     runs-on: ubuntu-24.04
     steps:
@@ -48,7 +38,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv venv --python 3.13
-      - run: uv pip install -r t3_home_assistant_app/requirements.txt -r tests_browser/requirements.txt
+      - run: uv pip install -r me_code/requirements.txt -r tests_browser/requirements.txt
       - run: .venv/bin/playwright install --with-deps --only-shell chromium
       - run: .venv/bin/python -m pytest -c tests_browser/pytest.ini tests_browser
         env:
@@ -71,7 +61,7 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
-          config=t3_home_assistant_app/config.yaml
+          config=me_code/config.yaml
           read_version() { sed -n 's/^version: *//p'; }
           version=$(read_version < "$config")
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -106,7 +96,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build -t app --build-arg BUILD_ARCH=${{ matrix.arch }} --build-arg BUILD_VERSION=${{ needs.plan.outputs.version }} t3_home_assistant_app
+      - run: docker build -t app --build-arg BUILD_ARCH=${{ matrix.arch }} --build-arg BUILD_VERSION=${{ needs.plan.outputs.version }} me_code
       - name: Starts, and gets T3 Code running
         run: |
           docker run -d --name app app
@@ -127,7 +117,7 @@ jobs:
           docker push "$IMAGE:$TAG"
   publish:
     # The version itself, which Home Assistant asks for. Only when everything passed.
-    needs: [plan, test, integration, secrets, page, build]
+    needs: [plan, test, secrets, page, build]
     if: needs.plan.outputs.publish
     runs-on: ubuntu-24.04
     permissions:

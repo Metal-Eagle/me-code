@@ -1,7 +1,7 @@
 """What is said."""
 
 import pytest
-from t3ha import sentences, speech
+from mecode import sentences, speech
 
 
 def test_every_language_has_every_sentence():

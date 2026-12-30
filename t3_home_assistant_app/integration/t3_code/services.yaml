@@ -1,8 +1,0 @@
-start_task:
-  fields:
-    text:
-      required: true
-      example: Check the log of the garden app
-      selector:
-        text:
-          multiline: true

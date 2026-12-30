@@ -5,7 +5,7 @@ Starts the app with a real T3 Code and opens its page in a browser. It finds a T
 
 ```
 uv venv .venv-browser
-uv pip install --python .venv-browser -r t3_home_assistant_app/requirements.txt -r tests_browser/requirements.txt
+uv pip install --python .venv-browser -r me_code/requirements.txt -r tests_browser/requirements.txt
 .venv-browser/bin/playwright install --only-shell chromium
 T3_VERSION=stable .venv-browser/bin/python -m pytest -c tests_browser/pytest.ini tests_browser
 ```

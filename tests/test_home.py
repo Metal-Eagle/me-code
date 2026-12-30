@@ -2,9 +2,9 @@
 
 import aiohttp
 import pytest
-from t3ha.client import ToolProblem
-from t3ha.home import NAME, Home
-from t3ha.settings import Settings, Store
+from mecode.client import ToolProblem
+from mecode.home import NAME, Home
+from mecode.settings import Settings, Store
 
 STATES = [
     {"entity_id": "light.hall", "state": "off", "attributes": {"friendly_name": "Hall lamp"}},
@@ -53,7 +53,7 @@ async def home(tmp_path, unused_tcp_port, monkeypatch):
     async def no_wait(_):
         pass
 
-    monkeypatch.setattr("t3ha.home.asyncio.sleep", no_wait)
+    monkeypatch.setattr("mecode.home.asyncio.sleep", no_wait)
     machines = {"m1": Machine(), "m2": Machine()}
     settings = Settings(machine="m1", control=True)
     made = Home(

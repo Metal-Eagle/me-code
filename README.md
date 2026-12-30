@@ -2,7 +2,7 @@
 
 **Powered by T3**
 
-[![CI](https://github.com/Metal-Eagle/t3-home-assistant-app/actions/workflows/ci.yaml/badge.svg)](https://github.com/Metal-Eagle/t3-home-assistant-app/actions/workflows/ci.yaml)
+[![CI](https://github.com/Metal-Eagle/me-code/actions/workflows/ci.yaml/badge.svg)](https://github.com/Metal-Eagle/me-code/actions/workflows/ci.yaml)
 
 > This is my own, unofficial project. It runs T3 Code, but it is not made by, affiliated with, endorsed by or maintained by
 > T3 Tools, Inc. The names "T3" and "T3 Code" belong to T3 Tools, Inc.
@@ -41,22 +41,22 @@ Without that other machine you can install an agent in the app itself, in the ap
 Assistant.
 
 > **Warning:** tasks run on your T3 Code machine with the rights T3 Code has there, and anyone a satellite can hear can
-> give one. So please read [this part of the documentation](t3_home_assistant_app/DOCS.md#read-this-first) before you
+> give one. So please read [this part of the documentation](me_code/DOCS.md#read-this-first) before you
 > connect it.
 
 ## Install
 
-[![Add this repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMetal-Eagle%2Ft3-home-assistant-app)
+[![Add this repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMetal-Eagle%2Fme-code)
 
 1. Press the button. Or go to **Settings > Apps > Install app**, open **Repositories** in the menu and add
-   `https://github.com/Metal-Eagle/t3-home-assistant-app`.
+   `https://github.com/Metal-Eagle/me-code`.
 2. Install **me-code**, start it and open **T3 Code** in the sidebar.
 3. T3 Code asks to set up agents. Choose **Start without an agent**. You can add one later.
 4. Run `t3 pair` on your other machine, and paste the link you get in the app's own settings. Those are
    under **me-code**, on top of the menu of T3 Code's settings.
 
 That's it for the sidebar. How to set up voice and the rest is in the
-[documentation](t3_home_assistant_app/DOCS.md#set-up).
+[documentation](me_code/DOCS.md#set-up).
 
 ## How it works
 
@@ -69,10 +69,10 @@ page is held back.
 
 ## Something not working?
 
-Have a look at [Problems](t3_home_assistant_app/DOCS.md#problems) first. Not in there? Then
-[open an issue](https://github.com/Metal-Eagle/t3-home-assistant-app/issues/new/choose). If you found something that is not
+Have a look at [Problems](me_code/DOCS.md#problems) first. Not in there? Then
+[open an issue](https://github.com/Metal-Eagle/me-code/issues/new/choose). If you found something that is not
 safe, please don't open an issue but use [SECURITY.md](SECURITY.md). What changed in each version is in the
-[changelog](t3_home_assistant_app/CHANGELOG.md).
+[changelog](me_code/CHANGELOG.md).
 
 ## Privacy
 
@@ -85,11 +85,11 @@ provider you use in T3 Code.
 
 ```
 uv venv --python 3.13
-uv pip install -r t3_home_assistant_app/requirements.txt -r requirements-dev.txt
+uv pip install -r me_code/requirements.txt -r requirements-dev.txt
 .venv/bin/python -m pytest
 .venv/bin/ruff check . && .venv/bin/ruff format .
-npx prettier@3.6.2 --write "t3_home_assistant_app/t3ha/static/*.{js,css}"
-cd t3_home_assistant_app && ../.venv/bin/python -m t3ha --data ../data --local
+npx prettier@3.6.2 --write "me_code/mecode/static/*.{js,css}"
+cd me_code && ../.venv/bin/python -m mecode --data ../data --local
 ```
 
 Then open <http://127.0.0.1:8099>. `--local` lets only your own machine open the page.
