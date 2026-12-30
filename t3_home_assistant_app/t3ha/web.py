@@ -57,7 +57,7 @@ FOR_THE_USER = (*T3_PROBLEMS, ValueError)
 """Errors with a text that the page shows."""
 FILES = {
     name: hashlib.sha256((STATIC / name).read_bytes()).hexdigest()[:8]
-    for name in ("common.js", "menu.js", "settings.css", "settings.js", "shell.css", "shell.js", "theme.js")
+    for name in ("common.js", "menu.js", "settings.css", "settings.js", "shell.css", "shell.js")
 }
 """In the address of each file, so a browser can keep it until it changes."""
 APP: web.AppKey[App] = web.AppKey("app", App)

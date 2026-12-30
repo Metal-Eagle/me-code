@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.2
+
+- The app's settings are no longer in T3 Code's settings menu. Open them with the button with the
+  house in the corner of the page.
+- The app has its own logo now, and is called **T3 Home Assistant App**, powered by T3. The integration has that name too.
+  With **T3 Code as a device** on, restart Home Assistant once to see it. The device and its entities keep their names.
+
 ## 0.11.1
 
 - **Don't speak when**: choose entities that keep it silent while one of them is on, true or home, such as a helper for

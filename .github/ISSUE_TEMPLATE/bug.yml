@@ -17,7 +17,7 @@ body:
     id: app
     attributes:
       label: Version of this app
-      description: At the top of Settings > Home Assistant in the app.
+      description: At the top of the app's settings, behind the button with the house in the corner.
     validations:
       required: true
   - type: input

@@ -1,6 +1,6 @@
 // Put in T3 Code's own page by proxy.py, and runs before anything of T3 Code itself. T3 Code thinks it is at "/",
-// while its files and requests are really under BASE. This makes up for that, adds the machines the app is connected
-// to, and puts the app's settings in T3 Code's settings menu.
+// while its files and requests are really under BASE. This makes up for that, and adds the machines the app is connected
+// to. It adds nothing to see: the app's own button and settings are in the page around this one, see shell.js.
 //
 // It leans on how T3 Code is built inside. After a new T3 Code, look here first when something in its page is broken.
 (() => {
@@ -9,14 +9,13 @@
   /** Each: id, label, and name: the short one in its address. */
   const MACHINES = "%MACHINES%";
 
-  const SETTINGS_PAGE = `${BASE.slice(0, BASE.lastIndexOf("/"))}/settings`;
   /** Another machine gets an address that doesn't exist, which `fix` sends through the app. */
   const MACHINE_HOST = ".t3-home-assistant-app.invalid";
   const real = window.location;
 
   // ------------------------------------------------------------- addresses
 
-  const isFixed = (path) => path === BASE || path === SETTINGS_PAGE || path.startsWith(`${BASE}/`);
+  const isFixed = (path) => path === BASE || path.startsWith(`${BASE}/`);
 
   /** The real address of something T3 Code asks for from its own server. Others stay the same. */
   function fix(address) {
@@ -201,143 +200,7 @@
     };
   }
 
-  // ----------------------------------------------------- the app's settings
-
-  // They get an item in the menu of T3 Code's settings, and show in a frame over T3 Code's own. When that menu looks
-  // different one day, the page around this one shows them instead: see menuFound in shell.js.
-
-  const HOUSE = '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/>';
-  const SECTION = "[data-settings-section]";
-  /** How long T3 Code may take to draw its menu. */
-  const MENU_TIMEOUT = 5000;
-
-  /** While the settings are open: the frame, and what of T3 Code was changed for it. */
-  let pane = null;
-
-  function placeFrame() {
-    if (!pane) return;
-    const width = pane.nav.offsetWidth;
-    pane.frame.style.insetInlineStart = `${width}px`;
-    pane.frame.style.width = `calc(100% - ${width}px)`;
-  }
-
-  function openSettings(nav, button) {
-    if (pane) return;
-    const frame = document.createElement("iframe");
-    frame.title = "Home Assistant settings";
-    frame.style.cssText = "position:absolute;inset-block:0;inset-inline-end:0;z-index:20;border:0;height:100%";
-    frame.src = SETTINGS_PAGE;
-    const content = nav.nextElementSibling;
-    const previous = nav.querySelector('[data-active="true"]');
-    if (previous) previous.dataset.active = "false";
-    button.dataset.active = "true";
-    content.inert = true;
-    pane = { nav, button, previous, content, frame, address: real.href };
-    placeFrame();
-    nav.parentElement.append(frame);
-  }
-
-  function hideSettings() {
-    if (!pane) return;
-    pane.frame.remove();
-    pane.content.inert = false;
-    pane.button.dataset.active = "false";
-    if (pane.previous?.isConnected) pane.previous.dataset.active = "true";
-    pane = null;
-  }
-
-  /** For the close button of settings.js. Closes T3 Code's settings too, with the last button of its header. */
-  window.__t3.closeSettings = () => {
-    const buttons = pane?.content.querySelectorAll("header button") ?? [];
-    hideSettings();
-    [...buttons].at(-1)?.click();
-  };
-
-  /** A copy of one of T3 Code's own items, so it looks the same. Null when that has no button with an icon. */
-  function makeMenuItem(original) {
-    const item = original?.closest("li")?.cloneNode(true);
-    const button = item?.querySelector("button");
-    const icon = button?.querySelector("svg");
-    if (!icon) return null;
-    for (const element of [item, ...item.querySelectorAll("[id]")]) element.removeAttribute("id");
-    button.removeAttribute("data-settings-section");
-    button.dataset.homeAssistant = "";
-    button.dataset.active = "false";
-    button.setAttribute("aria-label", "Home Assistant");
-    button.title = "Home Assistant";
-    icon.setAttribute("viewBox", "0 0 24 24");
-    icon.innerHTML = HOUSE;
-    const texts = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      if (!texts.currentNode.data.trim()) continue;
-      texts.currentNode.data = "Home Assistant";
-      break;
-    }
-    return { item, button };
-  }
-
-  /** Whether the item is in the menu, now or already. */
-  function addToMenu() {
-    if (pane && (!pane.nav.isConnected || real.href !== pane.address)) hideSettings();
-    const nav = document.querySelector('nav[data-workspace-area="settings-nav"]');
-    if (!nav) return false;
-    if (nav.querySelector("[data-home-assistant]")) return true;
-    const neighbour = nav.querySelector('[data-settings-section="/settings/voice"]') ?? nav.querySelector(SECTION);
-    const made = makeMenuItem(neighbour);
-    if (!made || !nav.nextElementSibling) return false;
-    made.button.addEventListener("click", (event) => {
-      event.stopPropagation();
-      openSettings(nav, made.button);
-    });
-    nav.addEventListener(
-      "click",
-      (event) => {
-        if (event.target.closest(SECTION)) hideSettings();
-      },
-      true,
-    );
-    neighbour.closest("li").after(made.item);
-    return true;
-  }
-
-  /** T3 Code draws its settings whenever they are opened, so keep looking for the menu. */
-  function watchForMenu() {
-    const inSettings = () => real.pathname.startsWith("/settings");
-    let reported = null;
-    let giveUp = 0;
-    let looking = false;
-
-    const report = (found) => {
-      reported = found;
-      try {
-        window.parent.menuFound?.(found);
-      } catch {
-        // Opened on its own, without the page of shell.js around it.
-      }
-    };
-    const look = () => {
-      looking = false;
-      if (addToMenu()) {
-        clearTimeout(giveUp);
-        giveUp = 0;
-        if (reported !== true) report(true);
-      } else if (inSettings() && !giveUp) {
-        giveUp = setTimeout(() => {
-          giveUp = 0;
-          if (!addToMenu() && inSettings()) report(false);
-        }, MENU_TIMEOUT);
-      }
-    };
-    new MutationObserver(() => {
-      if (looking) return;
-      looking = true;
-      setTimeout(look, 0);
-    }).observe(document, { childList: true, subtree: true });
-    window.addEventListener("resize", placeFrame);
-  }
-
   fixRequests();
   fixElements();
   addMachines();
-  watchForMenu();
 })();

@@ -1,7 +1,7 @@
-name: T3 Home Assistant App (Unofficial)
-version: 0.11.1
+name: T3 Home Assistant App
+version: 0.11.2
 slug: t3_home_assistant_app
-description: T3 Code in Home Assistant, and tasks for your own machine by voice
+description: Powered by T3. T3 Code in Home Assistant, and tasks for your own machine by voice
 url: https://github.com/Metal-Eagle/t3-home-assistant-app
 # Made by .github/workflows/ci.yaml. Leave this line out to let Home Assistant build the app itself.
 image: ghcr.io/metal-eagle/t3-home-assistant-app

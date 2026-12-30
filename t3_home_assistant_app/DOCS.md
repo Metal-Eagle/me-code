@@ -1,4 +1,6 @@
-# T3 Home Assistant App (Unofficial)
+# T3 Home Assistant App
+
+Powered by T3. An unofficial project, not made by T3 Tools, Inc.
 
 T3 Code's own web interface in Home Assistant's sidebar, and tasks by voice.
 
@@ -25,8 +27,9 @@ do, or else "I'm on it", and later how it went.
 
 1. Start the app and open its page, **T3 Code** in the sidebar. The first start downloads T3 Code.
    When it asks to set up agents, choose **Start without an agent**: yours are on your own machine.
-2. Run `t3 pair` on your T3 Code machine. In the app, open **Settings > Home Assistant** and paste the link it shows, or fill in the address and the
-   code. Use an address Home Assistant can reach, not `localhost`. You do this once, for all your browsers and phones.
+2. Run `t3 pair` on your T3 Code machine. Open the settings of the app, with the button with the house in the corner, and paste
+   the link it shows, or fill in the address and the code. Use an address Home Assistant can reach, not `localhost`.
+   You do this once, for all your browsers and phones.
 3. Choose a **Default project** there: that is where a task you give by voice starts. Then try a sentence.
 4. Go to **Settings > Devices & services**. Add the *Wyoming Protocol* integration Home Assistant found: "T3 Home Assistant App".
 5. Go to **Settings > Voice assistants**, add an assistant and choose "T3 Home Assistant App" as its conversation agent.
@@ -61,7 +64,7 @@ The app understands these fixed sentences in English and Dutch. Other requests c
 ## Questions by voice
 
 When an agent has a question, the app asks it aloud and sends your answer to T3 Code. It always does this for tasks you
-gave by voice. For your own threads, turn on **Ask questions from my threads** under **Settings > Home Assistant**, and
+gave by voice. For your own threads, turn on **Ask questions from my threads** in the app's settings, and
 choose a satellite and the projects. Your machine must be connected with **Show projects and threads** on.
 
 It first asks if now is a good time:
@@ -100,13 +103,13 @@ tasks you gave by voice.
 
 ## T3 Code in Home Assistant
 
-1. Turn on **T3 Code as a device** under **Settings > Home Assistant**. The app copies its integration to
+1. Turn on **T3 Code as a device** in the app's settings. The app copies its integration to
    `custom_components/t3_code`.
 2. Choose **Restart…** there. Home Assistant only finds new integrations when it starts.
-3. Open **Settings > Devices & services** in Home Assistant. T3 Code (Unofficial) is there as discovered: choose **Add**.
+3. Open **Settings > Devices & services** in Home Assistant. T3 Home Assistant App is there as discovered: choose **Add**.
 
 You get a device with the entities below, a button **Stop the last task**, and the action `t3_code.start_task`. The
-sidebar gets the icon of a T3 house, unless you chose another; you can use `t3:house` on dashboards too. When an update of
+sidebar gets the icon of the app, a house, unless you chose another; you can use `t3:house` on dashboards too. When an update of
 the app brings a new integration, **Restart…** shows again.
 
 Turn it off to remove the device and the files again. Do that before you remove the app.
@@ -162,7 +165,7 @@ It is also sent to the notifications you chose. With none chosen, it shows in Ho
 ## Agents in this app
 
 Your agents normally work on your own machine. To run threads in Home Assistant itself too, install an agent under
-**Settings > Home Assistant > Agents in this app**. Then turn it on and sign in, in T3 Code under **Settings > Providers**.
+**Agents in this app** in the app's settings. Then turn it on and sign in, in T3 Code under **Settings > Providers**.
 When it is not listed there, choose **Add provider**.
 Voice tasks still go to your own machine.
 
@@ -174,7 +177,7 @@ Voice tasks still go to your own machine.
 
 ## Stable or nightly
 
-Choose it under **Settings > Home Assistant**. The app takes a new version when it was tested in this app and no task is running, and goes back to the old one when the
+Choose it in the app's settings. The app takes a new version when it was tested in this app and no task is running, and goes back to the old one when the
 new one does not start. When there are no test results for three days, it takes the newest version. T3 Code can't open data from a newer version, so after changing from nightly to stable the app
 stays on its version until stable catches up.
 
@@ -198,7 +201,7 @@ must be connected with **Show projects and threads** on.
 
 ## Remove the link
 
-Choose **Remove** under **Settings > Home Assistant**. That ends the link on both sides. The sign-in that shows projects and threads you
+Choose **Remove** in the app's settings. That ends the link on both sides. The sign-in that shows projects and threads you
 end on your machine: remove "T3 Home Assistant App" under T3 Code's sharing and access settings. From your machine,
 you can end it under T3 Code's sharing and access settings: the entry is called "T3 Code" with the app's host name.
 A link also ends after 30 days without use; the app uses it every day.

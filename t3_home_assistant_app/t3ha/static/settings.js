@@ -471,8 +471,8 @@ $("update").addEventListener("click", ({ target }) =>
   }),
 );
 
-/** Only there when this page is shown inside T3 Code, see t3.js. */
-const closeSettings = window.parent !== window && window.parent.__t3?.closeSettings;
+/** Only there when this page is shown over T3 Code, see shell.js. */
+const closeSettings = window.parent !== window && window.parent.closeSettings;
 $("close").hidden = !closeSettings;
 if (closeSettings) {
   $("close").addEventListener("click", () => closeSettings());

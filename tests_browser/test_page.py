@@ -77,10 +77,16 @@ def test_page_and_settings_work(app, page):
     # A new T3 Code first wants to set up agents, which are on the user's own machine here. See DOCS.md.
     code.get_by_role("button", name="Start without an agent").click(timeout=30_000)
     code.get_by_role("button", name=re.compile("^settings$", re.I)).first.click(timeout=15_000)
-    code.get_by_role("button", name="Home Assistant", exact=True).click(timeout=15_000)
-    settings = code.frame_locator('iframe[title="Home Assistant settings"]')
-    expect(settings.locator("#address"), "the app's settings do not open in T3 Code's menu").to_be_attached()
-    expect(page.locator("#bar"), "the bar shows, so T3 Code's settings menu was not found").to_be_hidden()
+    own = code.locator("nav[data-workspace-area='settings-nav']")
+    expect(own, "T3 Code's own settings do not open").to_be_visible(timeout=15_000)
+    expect(own.get_by_text("Home Assistant"), "the app put something in T3 Code's settings").to_have_count(0)
+    page.keyboard.press("Escape")
+
+    page.locator("#open-settings").click()
+    settings = page.frame_locator("#settings-page")
+    expect(settings.locator("#address"), "the app's settings do not open").to_be_attached()
+    settings.locator("#close").click()
+    expect(page.locator("#settings-page"), "the app's settings do not close").to_have_count(0)
 
     assert heard, "T3 Code's page never heard from its server"
     assert not missing, "the page asked for something that is not there"

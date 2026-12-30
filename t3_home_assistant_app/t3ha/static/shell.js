@@ -1,51 +1,32 @@
 "use strict";
-// The page in Home Assistant's sidebar. It shows T3 Code's own page in a frame. The app's settings are normally in
-// T3 Code's own settings menu (see t3.js). Only when they can't be there, a bar on top leads to them.
+// The page in Home Assistant's sidebar. It shows T3 Code's own page in a frame, with a small button of the app on top of
+// it that opens the app's settings. Both are outside T3 Code's page, so it's clear that they are not from T3 Code.
 
-let settingsOpen = false;
-let version = "";
 let running = false;
 
-/** Whether this browser already found out that this version of T3 Code has no place for the app's settings. */
-const remembered = {
-  key: "t3-home-assistant-app:no-menu",
-  get noMenu() {
-    try {
-      return localStorage.getItem(this.key) === version;
-    } catch {
-      return false;
-    }
-  },
-  set noMenu(on) {
-    try {
-      localStorage.setItem(this.key, on ? version : "");
-    } catch {
-      // No storage in this browser. It is then found out again next time.
-    }
-  },
-};
-let noMenu = false;
+/** The frame with the app's settings, while they are open. */
+let settings = null;
 
-/** Called by t3.js: whether the app's settings found their place in T3 Code's settings. */
-window.menuFound = (found) => {
-  noMenu = !found;
-  remembered.noMenu = !found;
-  draw();
-};
-
-function draw() {
-  const code = $("code-page");
-  const settings = $("settings-page");
-  const showBar = !running || noMenu;
-  if (!showBar) settingsOpen = false;
-  if (settingsOpen && !settings.src) settings.src = "settings";
-  $("bar").hidden = !showBar;
-  settings.hidden = !settingsOpen;
-  code.hidden = settingsOpen || !code.src;
-  $("waiting").hidden = settingsOpen || Boolean(code.src);
-  $("to-code").setAttribute("aria-pressed", !settingsOpen);
-  $("to-settings").setAttribute("aria-pressed", settingsOpen);
+function openSettings() {
+  if (settings) return;
+  settings = document.createElement("iframe");
+  settings.id = "settings-page";
+  settings.title = "App settings";
+  settings.src = "settings";
+  document.body.append(settings);
+  $("code-page").inert = true;
+  $("open-settings").hidden = true;
+  settings.focus();
 }
+
+/** Called by settings.js too, for its close button. */
+window.closeSettings = () => {
+  settings?.remove();
+  settings = null;
+  $("code-page").inert = false;
+  $("open-settings").hidden = false;
+  $("open-settings").focus();
+};
 
 /** T3 Code's page finds its server again by itself, but a new version or another machine needs a new page. */
 function show(state) {
@@ -53,13 +34,12 @@ function show(state) {
   const code = $("code-page");
   const wanted = [state.t3, ...state.shown].join();
   if (running && code.dataset.version !== wanted) {
-    version = state.t3;
-    noMenu = remembered.noMenu;
     code.dataset.version = wanted;
     code.src = state.page;
   }
   $("waiting").textContent = state.problem || NOT_READY[state.state] || "Loading…";
-  draw();
+  code.hidden = !code.src;
+  $("waiting").hidden = Boolean(code.src);
 }
 
 async function refresh() {
@@ -79,14 +59,7 @@ function refreshLater() {
   setTimeout(refresh, running ? 5000 : 1000);
 }
 
-$("to-code").addEventListener("click", () => {
-  settingsOpen = false;
-  draw();
-});
-$("to-settings").addEventListener("click", () => {
-  settingsOpen = true;
-  draw();
-});
+$("open-settings").addEventListener("click", openSettings);
 
 show(firstState());
 refreshLater();

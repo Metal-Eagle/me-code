@@ -37,7 +37,7 @@ sidebar (browser) ─> Home Assistant ─> web.py ─> proxy.py ─────�
 | `settings.py` | The settings, and `Store`: one JSON file |
 | `backup.py` | Home Assistant runs it before and after a backup, to let T3 Code stand still |
 | `background.py` | Helpers for work in the background |
-| `static/` | `shell.*`: the page in the sidebar. `settings.*`, `menu.js`, `theme.js`: the settings. `t3.js`: put in T3 Code's page |
+| `static/` | `shell.*`: the page in the sidebar, with the button to the app's settings. `settings.*`, `menu.js`: those settings. `t3.js`: put in T3 Code's page |
 
 `t3_home_assistant_app/integration/t3_code/` is the integration. It runs in Home Assistant, not in the app, and only
 `client.py` there talks to the app (`bridge.py`).
@@ -68,8 +68,11 @@ sidebar (browser) ─> Home Assistant ─> web.py ─> proxy.py ─────�
   page breaks after an update of T3 Code, start there. [tests_browser](tests_browser/README.md) checks it with a real T3 Code, and the app only takes versions that pass.
 - **Changed anything in `integration/`?** Raise `version` in its `manifest.json`, or Home Assistant goes on with the old one.
   The user then has to restart Home Assistant once.
-- **Names**: the app and the integration have "(Unofficial)" in their title, as T3's trademark policy asks. The device is
-  just "T3 Code", because Home Assistant makes the names of the entities from it.
+- **Names**: T3 asked for own branding with "powered by T3" next to it, so no T3 logo anywhere, and "T3 Code" only for T3
+  Code itself. Their policy also wants a clear line that this is unofficial: keep it in the readmes, the documentation and
+  the settings. The device is "T3 Code", because it shows that machine and Home Assistant names the entities after it.
+- **Nothing of the app shows inside T3 Code's page or looks like it.** T3 asks for that, to avoid confusion. The button and
+  the settings are in the page around it (`shell.js`), with their own colours.
 - **Stopping has to be quick.** Home Assistant kills the app after 30 seconds. A backup does not stop it, but only pauses T3 Code
   (`backup.py`).
 - **Who gets in** is checked in `web.py` (`guard`), `voice.py` (`ALLOWED`), `bridge.py` and `home.py` (a key). Agents reach

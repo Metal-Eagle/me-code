@@ -1,15 +1,19 @@
-# T3 Home Assistant App (Unofficial)
+# T3 Home Assistant App
+
+**Powered by T3**
 
 [![CI](https://github.com/Metal-Eagle/t3-home-assistant-app/actions/workflows/ci.yaml/badge.svg)](https://github.com/Metal-Eagle/t3-home-assistant-app/actions/workflows/ci.yaml)
 
-> **Unofficial.** This project is not made by, affiliated with, endorsed by or maintained by T3 Tools, Inc.
-> "T3", "T3 Code" and the T3 logo belong to T3 Tools, Inc.
+> This is my own, unofficial project. It runs T3 Code, but it is not made by, affiliated with, endorsed by or maintained by
+> T3 Tools, Inc. The names "T3" and "T3 Code" belong to T3 Tools, Inc.
 
 I wanted [T3 Code](https://github.com/pingdotgg/t3code) in my Home Assistant, so I made this app (add-on). It puts T3
-Code's own web interface in the sidebar, and you can give tasks to your agents by voice. The work itself happens on your
-own machine, where you already have T3 Code.
+Code's own web interface in the sidebar, and you can give tasks to your agents by voice. You can link it to
+the machine where you already have T3 Code, or install an agent in the app and let it run on Home Assistant itself.
 
-![The app's settings inside T3 Code's settings: connect a machine, and choose what voice may do](art/settings.png)
+![The app's own settings: connect a machine, and choose what voice may do](art/settings.png)
+
+<img src="art/phone.png" width="260" alt="T3 Code on a phone, with the button of the app">
 
 ## What you can do with it
 
@@ -30,9 +34,11 @@ The fixed voice sentences are in English and Dutch for now. The tasks can be in 
 - Home Assistant OS on a 64-bit Intel/AMD or ARM processor. I run it on 2026.12. It should work from 2025.10, but I
   didn't test it on a version that old.
 - About 400 MB of free memory and 2 GB of disk on that machine.
-- Another machine on your network with T3 Code 0.1.17 or newer, and an agent that is signed in.
+- For voice, and for agents that control your home: another machine on your network with T3 Code 0.1.17 or newer, and an
+  agent that is signed in. Tasks by voice always go to that machine for now.
 
-You can also install an agent in the app itself, for threads that run in Home Assistant. You don't need that to start.
+Without that other machine you can install an agent in the app itself, in the app's settings. Your threads then run on Home
+Assistant.
 
 > **Warning:** tasks run on your T3 Code machine with the rights T3 Code has there, and anyone a satellite can hear can
 > give one. So please read [this part of the documentation](t3_home_assistant_app/DOCS.md#read-this-first) before you
@@ -44,9 +50,10 @@ You can also install an agent in the app itself, for threads that run in Home As
 
 1. Press the button. Or go to **Settings > Apps > Install app**, open **Repositories** in the menu and add
    `https://github.com/Metal-Eagle/t3-home-assistant-app`.
-2. Install **T3 Home Assistant App (Unofficial)**, start it and open **T3 Code** in the sidebar.
-3. T3 Code asks to set up agents. Choose **Start without an agent**, because yours are on your own machine.
-4. Run `t3 pair` on that machine, and paste the link you get under **Settings > Home Assistant**.
+2. Install **T3 Home Assistant App**, start it and open **T3 Code** in the sidebar.
+3. T3 Code asks to set up agents. Choose **Start without an agent**. You can add one later.
+4. Run `t3 pair` on your other machine, and paste the link you get in the app's own settings: the button
+   with the house in the corner.
 
 That's it for the sidebar. How to set up voice and the rest is in the
 [documentation](t3_home_assistant_app/DOCS.md#set-up).
